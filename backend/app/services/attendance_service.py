@@ -197,10 +197,12 @@ def perform_check_in(database: Session, *, user: User, automatic: bool) -> Atten
 
 
 def perform_check_out(database: Session, *, user: User, automatic: bool) -> AttendanceRecord:
+    from app.services.early_checkout_alerts import notify_employee_checkout
+
     employee = get_employee_for_user(database, user)
     location = get_latest_fresh_location(database, employee=employee)
-    _, _, attendance_date = get_local_context(user, location.recorded_at)
-    _, geofence = get_active_assignment(
+    zone, _, attendance_date = get_local_context(user, location.recorded_at)
+    assignment, geofence = get_active_assignment(
         database,
         organization_id=user.organization_id,
         employee_id=employee.id,
@@ -212,7 +214,8 @@ def perform_check_out(database: Session, *, user: User, automatic: bool) -> Atte
         select(AttendanceRecord).where(
             AttendanceRecord.employee_id == employee.id,
             AttendanceRecord.attendance_date == attendance_date,
-        )
+            AttendanceRecord.organization_id == user.organization_id,
+        ).with_for_update().execution_options(populate_existing=True)
     )
     if attendance is None or attendance.check_in_at is None:
         raise HTTPException(status_code=409, detail="Attendance has not been checked in.")
@@ -267,6 +270,7 @@ def perform_check_out(database: Session, *, user: User, automatic: bool) -> Atte
             recorded_at=location.recorded_at,
         )
     )
+    notify_employee_checkout(database, user, employee, attendance, assignment, zone)
     database.commit()
     database.refresh(attendance)
     return attendance

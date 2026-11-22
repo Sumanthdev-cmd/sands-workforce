@@ -1,0 +1,19 @@
+NATIVE ANDROID MOVING VEHICLES
+Extract completely. Run START_ANDROID.cmd. Select your existing 1.3.1 Android
+project in SandS_Android_Payroll_Preview_Fix. Wait for BUILD SUCCESSFUL.
+Transfer that project's new app/build/outputs/apk/debug/app-debug.apk through
+WhatsApp as a document and update the installed app. Do not uninstall/clear data.
+No website/server update needed.
+
+Adds a native animated car and delivery van below the team artwork on Sign in
+and Workday, with rotating wheels and Pause/Play motion. Uses the full illustration
+aspect ratio. Preserves the password toggle if already applied and all attendance,
+GPS, consent, notifications and checkout logic. The animation is decorative and
+unrelated to employee location. It pauses when the screen/window is hidden and
+is released on detach; respects Android disabled system animations.
+Source backup in design-backups/Vehicles_TIMESTAMP.
+
+Validation: patch repeat-run checks and unchanged non-banner logic comparison
+passed. Android SDK unavailable here, so Java compilation and physical-device
+animation testing must be completed through the existing local APK builder.
+Check animation, Pause/Play, login, Workday and background/resume before rollout.

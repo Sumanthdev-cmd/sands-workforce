@@ -1,0 +1,40 @@
+SANDS MOBILE DESIGN UPDATE
+
+This package updates all three areas: native Android Sign in and Workday,
+and the cloud Workspace dashboard. It uses the approved navy/blue/cyan direction,
+team illustrations, modern sans-serif typography, outlined secondary actions,
+compact dashboard statistics and colourful module cards. Artwork is adapted to
+existing screens; it is not an exact pixel copy of the image preview.
+
+1. Extract the entire ZIP into a new folder.
+2. Double-click START_INSTALL.cmd and select your existing Lightsail PEM key.
+   Wait for MOBILE WORKSPACE DESIGN INSTALLED. This updates your website.
+3. Double-click START_ANDROID.cmd. Select your EXISTING Android project folder
+   (usually SandSWorkforceAndroid), containing app and BUILD_PILOT.ps1.
+   Python must be installed, together with the Android SDK/JDK already used
+   for your earlier APK builds. Keep your existing google-services.json and keys.
+4. Wait for BUILD SUCCESSFUL. Install the generated
+   app/build/outputs/apk/debug/app-debug.apk over your existing pilot app.
+   Do not uninstall or clear app data. If Android reports a signing conflict,
+   stop: your original signing key/build environment is required.
+5. Reopen the app. Check employee/vendor sign in, Workday, Settings, Refresh,
+   Workspace and Team map. Check at normal and large text sizes.
+
+Backups: Android design-backups contains the affected original Java/theme files.
+The server prints its source backup and previous release path; a failed website
+build automatically restores affected source and the previous release link.
+An unfamiliar source layout stops before changing anything. Send the error and
+current MainActivity.java or App.jsx so compatibility can be checked.
+
+The Android patch preserves existing login callbacks, consent, permissions,
+location service, attendance actions, notification setup and checkout recovery.
+It does not change payroll or database records. Dashboard data and role-based
+module permissions remain live; no sample statistics are inserted.
+Native Sign in/Workday need the rebuilt APK; the web update alone cannot change them.
+
+Validation: Vite production build passed. Android transformation checked against
+standard and recovery sources, repeat application checked, attendance/tracking
+method bodies compared unchanged. Installer Python syntax checked.
+LIMITS: Android SDK unavailable here; APK has NOT been compiled or device-tested.
+Browser visual testing unavailable in this environment. No live installation
+performed. Existing Android builder must succeed before distributing the APK.

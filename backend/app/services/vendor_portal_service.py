@@ -645,6 +645,8 @@ def vendor_attendance_check_in(database: Session, context: VendorPortalContext, 
 
 
 def vendor_attendance_check_out(database: Session, context: VendorPortalContext, payload) -> dict:
+    from app.services.early_checkout_alerts import notify_vendor_checkout
+
     outlet = _attendance_outlet(database, context, payload.outlet_id)
     distance = _validate_vendor_location(outlet, payload.latitude, payload.longitude)
     attendance_date = _organization_local_date(database, context.organization_id)
@@ -654,6 +656,7 @@ def vendor_attendance_check_out(database: Session, context: VendorPortalContext,
         SELECT id, check_in_at, check_out_at FROM vendor_attendance_records
         WHERE vendor_account_id=:account_id AND outlet_id=:outlet_id
           AND attendance_date=:attendance_date
+        FOR UPDATE
         """,
         {
             "account_id": context.account_id,
@@ -693,6 +696,7 @@ def vendor_attendance_check_out(database: Session, context: VendorPortalContext,
             "worked_minutes": worked_minutes,
         },
     )
+    notify_vendor_checkout(database, context, record["id"], attendance_date, now, outlet["name"])
     database.commit()
     return _row(database, _vendor_attendance_sql("a.id=:id"), {"id": record["id"]})
 

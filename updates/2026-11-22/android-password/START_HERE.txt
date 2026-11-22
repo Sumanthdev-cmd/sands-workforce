@@ -1,0 +1,20 @@
+ANDROID LOGIN PASSWORD SHOW / HIDE
+Extract this complete ZIP. Run START_ANDROID.cmd.
+Select the EXISTING 1.3.1 Android source:
+Desktop/Admin_app/SandS_Android_Payroll_Preview_Fix/
+SandS_Android_Payroll_Preview_Fix/SandSWorkforceAndroid
+The picker starts there when the folder exists. Older source is rejected.
+Wait for BUILD SUCCESSFUL, then send that project's new
+app/build/outputs/apk/debug/app-debug.apk to your phone via WhatsApp as a document.
+Install over the existing app. Do not uninstall or clear app data.
+
+Adds a labelled Show/Hide button beside the native login password field for
+both employee and vendor sign-in. Hidden by default on form creation. Toggle
+preserves password, cursor and keyboard input type. No credential storage changes.
+Existing design and attendance/notification/checkout methods remain unchanged.
+Backs up MainActivity.java before editing; saves as explicit UTF-8.
+No server installer needed. Uses existing SDK, Firebase settings and signing key.
+
+Source transformation and repeat-run checks passed against standard and recovery
+layouts. Android SDK unavailable here: APK compilation and device checks must run
+on your computer. Verify Show, Hide, typing and login before staff rollout.

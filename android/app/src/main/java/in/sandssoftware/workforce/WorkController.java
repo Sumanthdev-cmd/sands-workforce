@@ -19,13 +19,14 @@ public final class WorkController {
     final ExecutorService io=Executors.newSingleThreadExecutor();
     final Handler main=new Handler(Looper.getMainLooper());
     private final Set<Listener> listeners=new CopyOnWriteArraySet<>();
-    public volatile JSONObject attendance=new JSONObject(), profile=new JSONObject();
+    public volatile JSONObject attendance=new JSONObject(), profile=new JSONObject(), recovery=new JSONObject();
     public volatile JSONArray outlets=new JSONArray();
     public volatile String message="Ready to sign in", lastSent="", lastFix="";
     public volatile boolean busy=false, wanted=false, serverReady=false, passwordChange=false;
     public volatile int queued=0;
     private JSONArray queue;
     private String deviceId="";
+    private boolean deviceVerified=false;
     private long lastAcceptedElapsed=0, lastStatusElapsed=0;
     private volatile long stopGeneration=0;
     private volatile boolean syncing=false;
@@ -40,6 +41,7 @@ public final class WorkController {
     public void listen(Listener l){listeners.add(l);}
     public void unlisten(Listener l){listeners.remove(l);}
     void notifyUi(){main.post(()->{for(Listener l:listeners)l.changed();});}
+    public boolean needsCheckout(){return recovery.optBoolean("pending");}
     public boolean tracking(){return wanted&&gate.active(SystemClock.elapsedRealtime());}
     public boolean open(){return !attendance.optString("check_in_at","").isEmpty()&&!attendance.isNull("check_in_at")&&attendance.isNull("check_out_at");}
     public static long millis(String value){try{return Instant.parse(value).toEpochMilli();}catch(Exception e){try{return java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli();}catch(Exception ignored){return 0;}}}
@@ -74,7 +76,7 @@ public final class WorkController {
         JSONObject v=(JSONObject)api.call("/mobile/version","GET",null);serverReady=v.optInt("version")==1;
         if(!serverReady)throw new Exception("The Android tracking server update is required.");
     }
-    public void refresh(Done done){execute(()->{readProfile();checkServer();if(!passwordChange){readStatus(false);flush();}message=passwordChange?"Open Workspace to change your temporary password.":tracking()?"Your work session is being tracked.":open()?"Checked in. Tap Restore work tracking if you are working.":"You are checked out. Location tracking is off.";},done);}
+    public void refresh(Done done){execute(()->{deviceVerified=false;readProfile();checkServer();if(!passwordChange){readStatus(false);}message=needsCheckout()?recovery.optString("message"):passwordChange?"Open Workspace to change your temporary password.":tracking()?"Your work session is being tracked.":open()?"Checked in. Tap Restore work tracking if you are working.":"You are checked out. Location tracking is off.";},done);}
     public void accountSetup(Done done){execute(()->{
         JSONObject result=(JSONObject)api.call("/workday-support/employee","GET",null);
         JSONArray lines=result.optJSONArray("messages");StringBuilder text=new StringBuilder();
@@ -86,29 +88,47 @@ public final class WorkController {
         readProfile();message="Password updated. Refresh your workday.";
     },done);}
     private void device() throws Exception {
-        if(api.vendor()||!deviceId.isEmpty())return;
+        if(api.vendor()||deviceVerified)return;
         String identifier=store.get("device_identifier","");
         if(identifier.isEmpty()){identifier="android-"+UUID.randomUUID();store.put("device_identifier",identifier);}
         JSONObject p=new JSONObject().put("device_identifier",identifier).put("platform","ANDROID").put("device_name",Build.MANUFACTURER+" "+Build.MODEL).put("manufacturer",Build.MANUFACTURER).put("model",Build.MODEL).put("os_version",Build.VERSION.RELEASE).put("app_version",BuildConfig.VERSION_NAME);
-        JSONObject r;
-        try{r=(JSONObject)api.call("/devices/register","POST",p);}catch(ApiClient.ApiException e){
-            if(e.status!=409)throw e;
-            identifier="android-"+UUID.randomUUID();store.put("device_identifier",identifier);p.put("device_identifier",identifier);r=(JSONObject)api.call("/devices/register","POST",p);
-        }
-        deviceId=r.getString("id");store.put("device",deviceId);
+        JSONObject r=(JSONObject)api.call("/workday-recovery/device","POST",p);
+        deviceId=r.getString("id");store.put("device",deviceId);deviceVerified=true;
     }
+    private Object upload(String path,JSONObject body) throws Exception {
+        try{return api.call(path,"POST",body);}catch(ApiClient.ApiException e){
+            if(api.vendor()||e.status!=404||!e.getMessage().contains("device"))throw e;
+            deviceVerified=false;device();body.put("device_id",deviceId);
+            return api.call(path,"POST",body);
+        }
+    }
+    public void completePrevious(Done done){
+        final String expectedId=recovery.optString("attendance_id"), expectedEnd=recovery.optString("scheduled_checkout_at");
+        execute(()->{
+        readStatus(false);
+        if(!needsCheckout())throw new Exception("No previous checkout is pending. Refresh your workday.");
+        if(!recovery.optBoolean("can_complete"))throw new Exception(recovery.optString("message"));
+        api.call("/workday-recovery/"+api.kind()+"/complete","POST",new JSONObject()
+            .put("attendance_id",expectedId)
+            .put("expected_checkout_at",expectedEnd));
+        pause("Previous checkout completed. Location tracking is off.");
+        store.remove("resume_reminder");readStatus(false);
+        message=needsCheckout()?recovery.optString("message"):"Previous checkout completed. You can check in for today.";
+    },done);}
+
     JSONObject point(Location l) throws Exception {
         int battery=((BatteryManager)context.getSystemService(Context.BATTERY_SERVICE)).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
         return new JSONObject().put("client_event_id",UUID.randomUUID().toString()).put("latitude",l.getLatitude()).put("longitude",l.getLongitude()).put("accuracy_meters",l.hasAccuracy()?l.getAccuracy():10000).put("speed_mps",l.hasSpeed()?Math.max(0,l.getSpeed()):JSONObject.NULL).put("battery_percentage",battery>=0&&battery<=100?battery:JSONObject.NULL).put("recorded_at",Instant.ofEpochMilli(l.getTime()).toString());
     }
     private void submitActionPosition(Location l) throws Exception {
-        device();api.call("/locations/batch","POST",new JSONObject().put("device_id",deviceId).put("points",new JSONArray().put(point(l))));
+        device();upload("/locations/batch",new JSONObject().put("device_id",deviceId).put("points",new JSONArray().put(point(l))));
     }
     public void checkIn(Location l,String outlet,Done done){
         long generation=stopGeneration;
         execute(()->{
             message="Checking the attendance server…";notifyUi();
-            checkServer();
+            checkServer();readStatus(false);
+            if(needsCheckout())throw new Exception("Complete the previous checkout first. Use the button on Workday.");
             if(passwordChange)throw new Exception("Change your temporary password first.");
             JSONObject row;
             if(api.vendor())row=(JSONObject)api.call("/vendor-portal/attendance/check-in","POST",new JSONObject().put("outlet_id",outlet).put("latitude",l.getLatitude()).put("longitude",l.getLongitude()).put("accuracy_meters",l.getAccuracy()));
@@ -122,7 +142,7 @@ public final class WorkController {
     public void reauthenticate(String password,Done done){
         if(tracking()){if(done!=null)done.complete("Your work session is connected. Check out before reconnecting this account.");return;}
         JSONObject current=api.session();pause("Reconnecting your account. Tracking paused.");
-        execute(()->{api.login(current.getString("organization_code"),current.getString("code"),password,"vendor".equals(current.optString("kind")));WorkforceApp.push(context).connect();readProfile();checkServer();if(!passwordChange){readStatus(false);flush();}message="Signed in again. Tap Restore work tracking if you are still working.";},done);
+        execute(()->{api.login(current.getString("organization_code"),current.getString("code"),password,"vendor".equals(current.optString("kind")));WorkforceApp.push(context).connect();readProfile();checkServer();if(!passwordChange){readStatus(false);}message="Signed in again. Tap Restore work tracking if you are still working.";},done);
     }
     private void arm() throws Exception {
         if(!attendance.optBoolean("active"))throw new Exception(attendance.optBoolean("requires_review")?"This attendance session is over 24 hours old. Ask Admin to correct the attendance before resuming.":"No active check-in was found.");
@@ -133,7 +153,7 @@ public final class WorkController {
     public void checkOut(Location l,Done done){
         execute(()->{
             message="Saving checkout… Work tracking stays on until checkout is confirmed.";notifyUi();
-            flush();
+            // Historical upload errors must not block a fresh, authenticated checkout.
             JSONObject row;
             if(api.vendor())row=(JSONObject)api.call("/vendor-portal/attendance/check-out","POST",new JSONObject().put("outlet_id",attendance.getString("outlet_id")).put("latitude",l.getLatitude()).put("longitude",l.getLongitude()).put("accuracy_meters",l.getAccuracy()));
             else{submitActionPosition(l);row=(JSONObject)api.call("/attendance/check-out","POST",new JSONObject().put("automatic",false));}
@@ -145,8 +165,9 @@ public final class WorkController {
     }
     private void readStatus(boolean keepLease) throws Exception {
         String path="/mobile/"+api.kind()+"/status";
-        if(!id().isEmpty()&&open())path+="?attendance_id="+id();
+        // Resolve on the server, including an unfinished prior day; do not pin a stale cached ID.
         JSONObject row=(JSONObject)api.call(path,"GET",null);
+        recovery=row.optJSONObject("recovery");if(recovery==null)recovery=new JSONObject();
         saveAttendance(row);lastStatusElapsed=SystemClock.elapsedRealtime();
         if(!row.optBoolean("active")){pause("Location tracking stopped. No active work session.");store.remove("resume_reminder");}
         else if(keepLease&&wanted)confirmGate();
@@ -185,14 +206,23 @@ public final class WorkController {
     }
     private void flush() throws Exception {
         // Bounded, chronological, per-account/session, duplicate-safe UUID batches.
-        for(int batch=0;batch<20&&queue.length()>0;batch++){
+        for(int batch=0;batch<1&&queue.length()>0;batch++){
             JSONObject first=queue.getJSONObject(0);
             if(!api.identity().equals(first.optString("identity"))){queue.remove(0);saveQueue();continue;}
             String session=first.getString("attendance_id");JSONArray points=new JSONArray();int count=0;
             while(count<queue.length()&&count<100){JSONObject item=queue.getJSONObject(count);if(!session.equals(item.optString("attendance_id"))||!api.identity().equals(item.optString("identity")))break;points.put(item.getJSONObject("point"));count++;}
             JSONObject body=new JSONObject().put("attendance_id",session).put("points",points);
             if(!api.vendor()){device();body.put("device_id",deviceId);}
-            JSONObject result=(JSONObject)api.call("/mobile/"+api.kind()+"/locations","POST",body);
+            JSONObject result;
+            try{result=(JSONObject)upload("/mobile/"+api.kind()+"/locations",body);}
+            catch(ApiClient.ApiException e){
+                if(e.status!=404||!e.getMessage().contains("attendance session does not belong"))throw e;
+                // Server confirmed that these points cannot belong to this account/session.
+                // Remove only that invalid batch, leaving other sessions' points untouched.
+                JSONArray retained=new JSONArray();for(int i=count;i<queue.length();i++)retained.put(queue.get(i));
+                queue=retained;saveQueue();message="Removed queued points for an unavailable attendance session. Refresh Workday to continue.";
+                return;
+            }
             JSONArray remaining=new JSONArray();for(int i=count;i<queue.length();i++)remaining.put(queue.get(i));queue=remaining;saveQueue();lastSent=Instant.now().toString();
             JSONObject status=result.optJSONObject("session");
             if(status!=null&&session.equals(id())&&!status.optBoolean("active")){saveAttendance(status);pause("Checkout detected. Location tracking stopped.");store.remove("resume_reminder");}

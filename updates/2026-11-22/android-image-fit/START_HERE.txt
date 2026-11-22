@@ -1,0 +1,17 @@
+ANDROID BANNER IMAGE FIT FIX
+Extract the entire ZIP. Run START_ANDROID.cmd and select the SAME existing
+1.3.1 Android project inside SandS_Android_Payroll_Preview_Fix.
+Wait for BUILD SUCCESSFUL. Get its new app/build/outputs/apk/debug/app-debug.apk,
+send through WhatsApp as a document, and install over the existing application.
+Do not uninstall or clear data. No server update needed.
+
+Uses FIT_CENTER with adjustViewBounds and wrap-content height instead of a fixed,
+shorter logged-in image box with CENTER_CROP. Both login and Workday use the full
+image at its natural aspect ratio, with no head clipping and consistent proportions.
+The full illustration makes the banner taller; the existing screen scrolls normally.
+Preserves password toggle, authentication, notifications, checkout and GPS logic.
+Backs up MainActivity.java and writes UTF-8 explicitly.
+
+Validation: reviewed-source transformation and repeat-run checks passed; all code
+outside the banner helper compared unchanged. Android SDK unavailable here:
+APK compilation and visual device verification must run on your computer.

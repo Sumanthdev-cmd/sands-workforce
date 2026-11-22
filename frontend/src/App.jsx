@@ -1,3 +1,7 @@
+import "./mobile-design.css";
+import WorkforceLogin from "./WorkforceLogin";
+import AssignVendorIssue from "./AssignVendorIssue";
+import { EvidencePicker, RecordEvidence, evidenceCategories, uploadRecordEvidence } from "./RecordEvidence";
 import DateField from "./DateField";
 import {displayDate as formatDisplayDate,dateOptions} from "./lib/displayDates";
 import NotificationInbox from "./NotificationInbox";
@@ -85,7 +89,7 @@ const generic={
 function Protected(){const {user,loading}=useAuth(); const loc=useLocation(); if(loading)return <Center text="Loading workspace…"/>; return user?<Outlet/>:<Navigate to="/login" state={{from:loc.pathname}} replace/>;}
 function Center({text="Loading…"}){return <div className="center-page"><div className="spinner"/><p>{text}</p></div>}
 
-function Login(){const {user,signIn}=useAuth(); const nav=useNavigate(); const loc=useLocation(); const [form,setForm]=useState({organization_code:"SANDS",employee_code:"ADMIN001",password:""}); const [error,setError]=useState(""); const [busy,setBusy]=useState(false); if(user)return <Navigate to="/dashboard" replace/>; async function submit(e){e.preventDefault();setBusy(true);setError("");try{await signIn(form);nav(loc.state?.from||"/dashboard",{replace:true});}catch(err){setError(err.message)}finally{setBusy(false)}} return <div className="login-page"><section className="login-hero"><div><span className="login-badge">SandS Software Solutions</span><h1>Your workforce, operations and approvals in one place.</h1><p>Attendance, tasks, payroll, documents, recruitment and management workflows for office and field teams.</p></div></section><section className="login-panel"><form className="login-card" onSubmit={submit}><Brand light/><div><h2>Welcome back</h2><p className="muted">Use the employee login issued by your organization.</p></div>{error&&<div className="error-banner">{error}</div>}<label>Organization code<input required value={form.organization_code} onChange={(e)=>setForm({...form,organization_code:e.target.value.toUpperCase()})}/></label><label>Employee code<input required value={form.employee_code} autoComplete="username" onChange={(e)=>setForm({...form,employee_code:e.target.value.toUpperCase()})}/></label><label>Password<input required type="password" autoComplete="current-password" value={form.password} onChange={(e)=>setForm({...form,password:e.target.value})}/></label><button className="primary-button large" disabled={busy}>{busy?"Signing in…":"Sign in"}</button><button type="button" className="secondary-button large" onClick={()=>nav("/vendor-login")}>Vendor sign in</button></form></section></div>}
+function Login(){return <WorkforceLogin/>}
 function Brand({light=false}){return <div className={`brand-block ${light?"light":""}`}><div className="brand-mark">S</div><div><strong>SandS Workforce</strong><small>Operations platform</small></div></div>}
 
 function Shell(){
@@ -202,12 +206,12 @@ function Dashboard(){
   const get=(keys)=>{for(const k of keys){const v=overview?.[k];if(typeof v==="number")return v;if(Array.isArray(v))return v.length}return "—"};
   const pendingTotal=Object.entries(counts||{}).filter(([k])=>k!=="notifications").reduce((sum,[,v])=>sum+Number(v||0),0);
   const cards=[["Current employees",get(["employees","total_employees","employee_count"])],["Present today",get(["present_today","present_count"])],["My pending actions",pendingTotal],["Alerts",Array.isArray(alerts)?alerts.length:"—"]];
-  return <div className="page"><header className="page-header"><div><span className="eyebrow">Overview</span><h1>Good day, {code}</h1><p>{roles.length?`Signed in as ${roles.join(", ")}.`:"Your workspace is ready."}</p></div>{today&&<div className="today-status"><span>Today</span><strong>{today.status||"Recorded"}</strong></div>}</header><section className="metric-grid">{cards.map(([label,value])=><article className="metric-card" key={label}><span>{label}</span><strong>{value}</strong><small>{label==="Current employees"&&typeof overview.active_employees==="number"&&typeof overview.disabled_employees==="number" ? `${overview.active_employees} active · ${overview.disabled_employees} disabled / resigned` : "Live workspace information"}</small></article>)}</section><section className="panel"><div className="panel-header"><div><span className="eyebrow">Quick access</span><h2>Your modules</h2><p>Red badges show unresolved work waiting for your role.</p></div></div><div className="module-grid">{visibleModules(roles).filter(([id])=>id!=="dashboard").map(([id,label,icon])=>{const count=actionCount(counts,id);const href=count>0?`/module/${id}?queue=1`:`/module/${id}`;return <NavLink className="module-card" key={id} to={href}><span className="module-icon">{icon}{count>0&&<span className="module-action-badge dashboard-action-badge">{count>99?"99+":count}</span>}</span><strong>{label}</strong></NavLink>})}</div></section></div>
+  return <div className="page mobile-design-dashboard"><header className="page-header"><div><span className="eyebrow">Overview</span><h1>Good day, {code}</h1><p>{roles.length?`Signed in as ${roles.join(", ")}.`:"Your workspace is ready."}</p></div>{today&&<div className="today-status"><span>Today</span><strong>{today.status||"Recorded"}</strong></div>}</header><section className="metric-grid">{cards.map(([label,value])=><article className="metric-card" key={label}><span>{label}</span><strong>{value}</strong><small>{label==="Current employees"&&typeof overview.active_employees==="number"&&typeof overview.disabled_employees==="number" ? `${overview.active_employees} active · ${overview.disabled_employees} disabled / resigned` : "Live workspace information"}</small></article>)}</section><section className="panel"><div className="panel-header"><div><span className="eyebrow">Quick access</span><h2>Your modules</h2><p>Red badges show unresolved work waiting for your role.</p></div></div><div className="module-grid">{visibleModules(roles).filter(([id])=>id!=="dashboard").map(([id,label,icon])=>{const count=actionCount(counts,id);const href=count>0?`/module/${id}?queue=1`:`/module/${id}`;return <NavLink className="module-card" key={id} to={href}><span className="module-icon">{icon}{count>0&&<span className="module-action-badge dashboard-action-badge">{count>99?"99+":count}</span>}</span><strong>{label}</strong></NavLink>})}</div></section></div>
 }
 
-function DataTable({rows}){const data=Array.isArray(rows)?rows:(rows?[rows]:[]); const [query,setQuery]=useState(""); const [page,setPage]=useState(1); const cols=useMemo(()=>{const keys=[...new Set(data.flatMap((r)=>Object.keys(r||{})))]; const pref=["employee_code","name","full_name","title","status","date","created_at"]; return [...pref.filter((k)=>keys.includes(k)),...keys.filter((k)=>!pref.includes(k))].slice(0,9)},[data]); const filtered=data.filter((row)=>!query||Object.values(row||{}).some((v)=>String(typeof v==="object"?JSON.stringify(v):v??"").toLowerCase().includes(query.toLowerCase()))); const size=10,total=Math.max(1,Math.ceil(filtered.length/size)),safe=Math.min(page,total),visible=filtered.slice((safe-1)*size,safe*size); if(!data.length)return <div className="empty-state">No records found.</div>; return <><div className="table-toolbar"><input className="search-input" placeholder="Search records…" value={query} onChange={(e)=>{setQuery(e.target.value);setPage(1)}}/><span>{filtered.length} records</span></div><div className="table-scroll"><table className="data-table"><thead><tr>{cols.map((c)=><th key={c}>{c.replaceAll("_"," ")}</th>)}</tr></thead><tbody>{visible.map((row,i)=><tr key={row?.id||i}>{cols.map((c)=><td key={c}>{formatValue(row?.[c])}</td>)}</tr>)}</tbody></table></div>{total>1&&<div className="pagination"><button className="secondary-button" disabled={safe===1} onClick={()=>setPage(Math.max(1,safe-1))}>Previous</button><span>Page {safe} of {total}</span><button className="secondary-button" disabled={safe===total} onClick={()=>setPage(Math.min(total,safe+1))}>Next</button></div>}</>}
+function DataTable({rows, showEvidence = false}){const data=Array.isArray(rows)?rows:(rows?[rows]:[]); const [query,setQuery]=useState(""); const [page,setPage]=useState(1); const cols=useMemo(()=>{const keys=[...new Set(data.flatMap((r)=>Object.keys(r||{})))]; const pref=["employee_code","name","full_name","title","status","date","created_at"]; return [...pref.filter((k)=>keys.includes(k)),...keys.filter((k)=>!pref.includes(k))].filter((k) => !showEvidence || k !== "evidence_urls").slice(0,9).concat(showEvidence ? ["evidence_urls"] : [])},[data,showEvidence]); const filtered=data.filter((row)=>!query||Object.values(row||{}).some((v)=>String(typeof v==="object"?JSON.stringify(v):v??"").toLowerCase().includes(query.toLowerCase()))); const size=10,total=Math.max(1,Math.ceil(filtered.length/size)),safe=Math.min(page,total),visible=filtered.slice((safe-1)*size,safe*size); if(!data.length)return <div className="empty-state">No records found.</div>; return <><div className="table-toolbar"><input className="search-input" placeholder="Search records…" value={query} onChange={(e)=>{setQuery(e.target.value);setPage(1)}}/><span>{filtered.length} records</span></div><div className="table-scroll"><table className="data-table"><thead><tr>{cols.map((c)=><th key={c}>{showEvidence && c === "evidence_urls" ? "Evidence" : c.replaceAll("_"," ")}</th>)}</tr></thead><tbody>{visible.map((row,i)=><tr key={row?.id||i}>{cols.map((c)=><td key={c}>{showEvidence && c === "evidence_urls" ? <RecordEvidence urls={row?.[c]} /> : formatValue(row?.[c])}</td>)}</tr>)}</tbody></table></div>{total>1&&<div className="pagination"><button className="secondary-button" disabled={safe===1} onClick={()=>setPage(Math.max(1,safe-1))}>Previous</button><span>Page {safe} of {total}</span><button className="secondary-button" disabled={safe===total} onClick={()=>setPage(Math.min(total,safe+1))}>Next</button></div>}</>}
 function formatValue(v){if(v===null||v===undefined||v==="")return "—";if(typeof v==="boolean")return v?"Yes":"No";if(typeof v==="object")return JSON.stringify(v);return formatDisplayDate(v)}
-function Record({title,path,refreshKey=0}){const [data,setData]=useState([]); const [error,setError]=useState(""); const [busy,setBusy]=useState(true); async function load(){setBusy(true);setError("");try{setData(await apiRequest(path))}catch(err){setData([]);setError(err.status===403?"This section is restricted for your current role.":err.message)}finally{setBusy(false)}} useEffect(()=>{load()},[path,refreshKey]); return <section className="panel"><div className="panel-header"><div><h2>{title}</h2></div><button className="secondary-button" onClick={load} disabled={busy}>{busy?"Refreshing…":"Refresh"}</button></div>{error&&<div className="warning-banner">{error}</div>}{!error&&(busy?<div className="skeleton-lines"/>:<DataTable rows={data}/>)}</section>}
+function Record({title,path,refreshKey=0}){const [data,setData]=useState([]); const [error,setError]=useState(""); const [busy,setBusy]=useState(true); async function load(){setBusy(true);setError("");try{setData(await apiRequest(path))}catch(err){setData([]);setError(err.status===403?"This section is restricted for your current role.":err.message)}finally{setBusy(false)}} useEffect(()=>{load()},[path,refreshKey]); return <section className="panel"><div className="panel-header"><div><h2>{title}</h2></div><button className="secondary-button" onClick={load} disabled={busy}>{busy?"Refreshing…":"Refresh"}</button></div>{error&&<div className="warning-banner">{error}</div>}{!error&&(busy?<div className="skeleton-lines"/>:<DataTable rows={data} showEvidence={["/operations/vendor-issues/me", "/operations/vendor-issues/pending", "/asset-inventory/maintenance"].includes(path)}/>)}</section>}
 
 function useSchema(){const [schema,setSchema]=useState(null);useEffect(()=>{getOpenApi().then(setSchema).catch(()=>{})},[]);return schema}
 function Drawer({open,title,onClose,children}){if(!open)return null;return <div className="drawer-layer"><button className="drawer-backdrop" onClick={onClose}/><aside className="drawer"><div className="drawer-header"><div><span className="eyebrow">Action</span><h2>{title}</h2></div><button className="icon-button" onClick={onClose}>✕</button></div><div className="drawer-body">{children}</div></aside></div>}
@@ -402,7 +406,14 @@ async function uploadVendorDepositDocument(file, values, setProgress) {
   return pre.document_id;
 }
 
-function ActionForm({ schema, method, path, label, onSuccess }) {
+function ActionForm(props) {
+  if (props.method === "POST" && props.path === "/operations/vendor-issues/{issue_id}/assign") {
+    return <AssignVendorIssue onSuccess={props.onSuccess} />;
+  }
+  return <SchemaActionForm {...props} />;
+}
+
+function SchemaActionForm({ schema, method, path, label, onSuccess }) {
   const op = getOperation(schema, method, path);
   const bodySchema = getRequestSchema(schema, op) || {};
   const props = bodySchema.properties || {};
@@ -410,6 +421,9 @@ function ActionForm({ schema, method, path, label, onSuccess }) {
   const pathParams = (op?.parameters || []).filter((p) => p.in === "path");
   const isVendorCreate = method === "POST" && path === "/operations/vendors";
   const [values, setValues] = useState({});
+  const evidenceCategory = method === "POST" ? evidenceCategories[path] : null;
+  const [evidenceFiles, setEvidenceFiles] = useState([]);
+  const [uploadedEvidence] = useState(() => new WeakMap());
   const [params, setParams] = useState({});
   const [depositFile, setDepositFile] = useState(null);
   const [progress, setProgress] = useState(0);
@@ -449,6 +463,18 @@ function ActionForm({ schema, method, path, label, onSuccess }) {
         );
       }
 
+      if (evidenceCategory && evidenceFiles.length) {
+        const references = [];
+        for (const [index, file] of evidenceFiles.entries()) {
+          setMsg(`Uploading evidence ${index + 1} of ${evidenceFiles.length}…`);
+          if (!uploadedEvidence.has(file)) {
+            uploadedEvidence.set(file, await uploadRecordEvidence(file, evidenceCategory));
+          }
+          references.push(uploadedEvidence.get(file));
+        }
+        body.evidence_urls = references;
+      }
+
       const result = await apiRequest(final, {
         method,
         body: ["GET", "HEAD"].includes(method) ? undefined : body,
@@ -485,7 +511,7 @@ function ActionForm({ schema, method, path, label, onSuccess }) {
           onChange={(v) => setParams({ ...params, [p.name]: v })}
         />
       ))}
-      {entries.map(([n, s]) => (
+      {entries.filter(([name]) => !evidenceCategory || name !== "evidence_urls").map(([n, s]) => (
         <Field
           key={n}
           name={n}
@@ -495,6 +521,7 @@ function ActionForm({ schema, method, path, label, onSuccess }) {
           onChange={(v) => setValues({ ...values, [n]: v })}
         />
       ))}
+      {evidenceCategory && <EvidencePicker files={evidenceFiles} onChange={setEvidenceFiles} disabled={busy} />}
       {isVendorCreate && (
         <>
           <label className="file-drop">
