@@ -6,6 +6,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.location.*;
 import android.net.Uri;
@@ -62,7 +63,13 @@ image.setContentDescription("Office and field teams connected through workforce 
         scroll.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         setContentView(scroll);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brand=text("S  SandS Workforce",20,BLUE);brand.setTypeface(null,Typeface.BOLD);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        TextView brand = text("SandS Workforce", 20, BLUE);
+        brand.setTypeface(null, Typeface.BOLD);
+        Drawable logo = getDrawable(R.drawable.ic_workforce);
+        logo.setBounds(0, 0, dp(28), dp(28));
+        brand.setCompoundDrawablesRelative(logo, null, null, null);
+        brand.setCompoundDrawablePadding(dp(8));
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         if(renderedLoggedIn){settingsButton=actionButton("Settings",this::showWorkdaySettings,false);header.addView(settingsButton,new LinearLayout.LayoutParams(-2,-2));}
         column.addView(header);heroArtwork(!renderedLoggedIn);
         column.addView(text(renderedLoggedIn?"YOUR WORKDAY":"WELCOME BACK",11,MUTED));
