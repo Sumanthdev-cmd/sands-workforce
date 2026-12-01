@@ -1,0 +1,34 @@
+FINANCIAL RECORDS — SALARY HOLDS FIX
+
+1. Extract this complete ZIP into a new folder.
+2. Double-click START_INSTALL.cmd.
+3. Select your existing Lightsail PEM key.
+4. Wait for FINANCIAL SALARY HOLDS FIX INSTALLED.
+5. Refresh Financial Records (Ctrl+F5 on a computer, Refresh in mobile Workspace).
+6. Choose Salary holds, From 01/10/2026, To 31/10/2026 and Refresh.
+   Review the vendor/employee hold rows and Download PDF.
+
+No APK rebuild and no payroll recalculation required.
+
+Salary holds now includes the salary-hold register AND stored employee/vendor
+payroll hold snapshots. The date range matches overlapping hold/payroll periods.
+Each payroll hold shows saved held amount, person, reason, payroll period and
+payroll status. Release-for-arrears is explicitly labelled; it is not paid status.
+PDFs contain the same saved details. Released snapshots remain available as history.
+Policy-register rows have no monetary amount; do not total policy rows and payroll
+snapshots together as they can represent the same underlying hold.
+
+This update only changes read-only Financial Records display/export code. It does
+not hold, release, pay, recalculate or alter payroll/attendance/employee records.
+Existing Admin/MD access checks and organisation-scoped PDF tickets remain.
+The installer backs up source, restarts the backend, checks readiness and restores
+previous files if restart/readiness fails. Keep the printed backup path.
+An unfamiliar Financial Records service stops before edits.
+
+Checks: 9 SQLite integration tests covering employee/vendor holds, overlapping
+periods, tenant isolation, release status, PDF data, pagination, unheld exclusion,
+bad date ranges and database read-only operation passed. Python source compilation
+and integration idempotence passed. PostgreSQL live deployment and real user/PDF
+workflow have not been tested in this session. The live VEN012 record has not been
+queried here; the screenshot and reviewed saved payroll structure guided the fix.
+If the row remains absent, send the final installer output and a fresh screenshot.

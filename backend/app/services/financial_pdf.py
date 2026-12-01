@@ -8,7 +8,7 @@ from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
+from reportlab.platypus import PageBreak, SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
 
 FONT=Path(__file__).with_name('financial_export_font.ttf')
 
@@ -24,6 +24,8 @@ def render_pdf(data):
     stream=BytesIO();doc=SimpleDocTemplate(stream,pagesize=A4,rightMargin=36,leftMargin=36,topMargin=36,bottomMargin=48,title=data['title'],author=data['organization'])
     story=[p(data['organization']+' · '+data['code']),p(data['title'],'ExportTitle'),p('Saved status: '+data['status']+' · Currency: '+data.get('currency','INR')),p('Reference: '+data['id']),p('Generated (UTC): '+data['generated_at']+' · Exported by: '+data['exported_by']),p('Reference copy of the saved record. Approval authorises processing; it is not proof of payment. Use the recorded payment details and supporting receipts. This export does not transfer money or add a signature.'),Spacer(1,8)]
     for title,fields in data['sections']:
+        # payroll-analysis-page-v1
+        if title=='Payroll month comparison':story.append(PageBreak())
         story.append(p(title,'ExportHeading'))
         if not fields:story.append(p('No details recorded.'));continue
         # Individual paragraphs can split across pages, including very long notes.

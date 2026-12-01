@@ -1,0 +1,11 @@
+SandS Workforce - Mobile Payroll Layout Fix
+
+1. Extract ALL files from the downloaded ZIP.
+2. Open the extracted folder and double-click START_INSTALL.cmd.
+3. Select your existing Mumbai Lightsail PEM key when prompted.
+4. Wait for PAYROLL MOBILE LAYOUT FIX INSTALLED and installation completed.
+5. Refresh Workspace on the phone; on desktop use Ctrl+F5.
+
+Wide payroll tables scroll within their cards. Swipe the table to reach Status and Print/Save PDF. The page and header should remain within the screen. No APK rebuild or payroll recalculation is needed.
+
+The installer preserves existing PayrollWorkspace logic, backs up affected frontend files and the prior release, rebuilds the production website, and restores files/release if the build fails. It does not change salary or attendance records. This package has not been installed on your live server by ChatGPT.

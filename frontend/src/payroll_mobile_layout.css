@@ -1,0 +1,60 @@
+/* Keep wide payroll tables inside their own cards, including in Android WebView. */
+.payroll-workspace,
+.payroll-workspace .panel,
+.payroll-workspace .panel > *,
+.payroll-workspace .two-column > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.payroll-workspace .table-wrap {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.payroll-workspace .table-wrap > table {
+  width: 100%;
+  min-width: 760px;
+  table-layout: auto;
+}
+.payroll-workspace .table-wrap th,
+.payroll-workspace .table-wrap td {
+  padding: .75rem;
+  vertical-align: top;
+}
+.payroll-workspace .table-wrap button {
+  min-width: 7rem;
+}
+.payroll-workspace .table-wrap:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+}
+.payroll-table-hint { display: none; }
+@media (max-width: 760px) {
+  .payroll-workspace .two-column {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .payroll-workspace .panel-header,
+  .payroll-workspace .page-header {
+    flex-wrap: wrap;
+  }
+  .payroll-workspace .table-wrap th,
+  .payroll-workspace .table-wrap td {
+    white-space: nowrap;
+  }
+  .payroll-workspace .panel-header > *,
+  .payroll-workspace .page-header > * {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .payroll-table-hint {
+    display: block;
+    margin: 0 0 .65rem;
+    color: #475569;
+    font-size: .85rem;
+  }
+}

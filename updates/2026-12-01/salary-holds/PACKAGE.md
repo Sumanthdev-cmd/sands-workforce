@@ -1,0 +1,1 @@
+Installer source. Recreate server-update.zip from the Python files and payload/ directory, excluding tests, launchers and PACKAGE.md; record its SHA256 in SHA256.json before using START_INSTALL.cmd. Production paths remain those in install.py.

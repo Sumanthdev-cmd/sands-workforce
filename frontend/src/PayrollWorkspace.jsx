@@ -1,3 +1,4 @@
+import "./payroll_mobile_layout.css";
 import DateField from "./DateField";
 import {displayDate as formatDisplayDate,dateOptions} from "./lib/displayDates";
 import {useEffect,useMemo,useRef,useState} from "react";
@@ -1278,7 +1279,7 @@ export default function PayrollWorkspace(){
         <div className="panel-header">
           <div>
             <h2>My Payslips</h2>
-            <p>Finalized payslips available for the signed-in employee.</p>
+            <p>Finalized payslips available for the signed-in employee.<span className="payroll-table-hint">Swipe the table left or right to see all details and actions.</span></p>
           </div>
         </div>
 
@@ -1287,7 +1288,7 @@ export default function PayrollWorkspace(){
         ):payslips.length===0?(
           <div className="empty-state">No finalized payslips available.</div>
         ):(
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Payroll table; scroll horizontally to see all columns">
             <table>
               <thead>
                 <tr>
@@ -1485,7 +1486,7 @@ export default function PayrollWorkspace(){
                     <p>Employees: {workingCalendar.working_days} days (Monday–Saturday). Vendors: {workingCalendar.vendor_working_days} days (including Sunday).</p>
                   </div>
                 </div>
-                <div className="table-wrap">
+                <div className="table-wrap" tabIndex={0} role="region" aria-label="Payroll table; scroll horizontally to see all columns">
                   <table>
                     <thead><tr><th>Date</th><th>Day</th><th>Employee treatment</th><th>Reason</th></tr></thead>
                     <tbody>
@@ -1501,7 +1502,7 @@ export default function PayrollWorkspace(){
                   </table>
                 </div>
                 <h3>Vendor working calendar</h3>
-                <div className="table-wrap">
+                <div className="table-wrap" tabIndex={0} role="region" aria-label="Payroll table; scroll horizontally to see all columns">
                   <table>
                     <thead><tr><th>Date</th><th>Day</th><th>Vendor treatment</th><th>Reason</th></tr></thead>
                     <tbody>
@@ -1524,7 +1525,7 @@ export default function PayrollWorkspace(){
                 No payroll items yet. Calculate the payroll run first.
               </div>
             ):(
-              <div className="table-wrap">
+              <div className="table-wrap" tabIndex={0} role="region" aria-label="Payroll table; scroll horizontally to see all columns">
                 <table>
                   <thead>
                     <tr>
@@ -1578,7 +1579,7 @@ export default function PayrollWorkspace(){
                 No vendor payroll items yet. Vendor salary must be effective on or before this payroll period end date; if the salary starts later, create or recalculate a later payroll run.
               </div>
             ):(
-              <div className="table-wrap">
+              <div className="table-wrap" tabIndex={0} role="region" aria-label="Payroll table; scroll horizontally to see all columns">
                 <table>
                   <thead><tr><th>Vendor</th><th>Shop / Outlet</th><th>Working</th><th>Payable</th><th>Absent</th><th>Gross</th><th>Daily Allowance</th><th>Fixed Deduction</th><th>Late Deduction</th><th>Advance Recovery</th><th>Net</th></tr></thead>
                   <tbody>
@@ -1646,7 +1647,7 @@ export default function PayrollWorkspace(){
           </div>
 
           {salaryEmployeeId&&structures.length>0&&(
-            <div className="table-wrap">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Payroll table; scroll horizontally to see all columns">
               <table>
                 <thead>
                   <tr>
@@ -1860,7 +1861,7 @@ export default function PayrollWorkspace(){
             </label>
           </div>
           {salaryVendorId&&vendorStructures.length>0&&(
-            <div className="table-wrap"><table>
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Payroll table; scroll horizontally to see all columns"><table>
               <thead><tr><th>Effective From</th><th>Basic</th><th>HRA</th><th>Conveyance</th><th>Other Allowance</th><th>Daily Rate</th><th>Gross Monthly</th><th>Fixed Deduction</th><th>Net Monthly</th><th>Revision Reason</th></tr></thead>
               <tbody>{vendorStructures.map(row=><tr key={row.id}>
                 <td>{formatDisplayDate(row.effective_from)}</td>
@@ -1916,7 +1917,7 @@ export default function PayrollWorkspace(){
             </form>
           )}
           {vendorClosures.length===0?<div className="empty-state">No government closure dates recorded. All calendar days count for vendor payroll.</div>:(
-            <div className="table-wrap"><table>
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Payroll table; scroll horizontally to see all columns"><table>
               <thead><tr><th>Date</th><th>Reason</th><th>Action</th></tr></thead>
               <tbody>{vendorClosures.map(row=><tr key={row.id}><td><strong>{formatDisplayDate(row.closure_date)}</strong></td><td>{row.reason}</td><td>{payrollOperator?<button type="button" className="secondary-button danger" disabled={busy} onClick={()=>removeVendorClosure(row)}>Remove</button>:"—"}</td></tr>)}</tbody>
             </table></div>

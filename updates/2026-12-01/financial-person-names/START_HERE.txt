@@ -1,0 +1,28 @@
+FINANCIAL RECORDS PERSON NAMES FIX
+1. Extract the whole ZIP into a new folder.
+2. Run START_INSTALL.cmd and select your existing Lightsail PEM key.
+3. Wait for FINANCIAL PERSON NAMES FIX INSTALLED.
+4. Refresh Financial Records, then download a NEW settlement PDF.
+Old PDFs already saved on your phone will not change.
+No Android rebuild or payroll recalculation required.
+
+Settlement rows and PDFs now resolve person_id using the employee/vendor kind,
+showing full name, employee/vendor code and original ID. Employee codes come
+from the linked user account. Settled by, Archived by and other user references
+resolve the user's retained employee profile name as well as account code.
+Archived/resigned people can be identified; they are not restored to active lists.
+Other Financial Records that use the shared identity resolver also gain these names.
+Current salary-hold extension is preserved if installed. The name update does not
+install the salary-hold extension itself. Unknown IDs remain visible and are not
+replaced with guessed names. Missing profile names are labelled Name unavailable.
+
+Only read-only display/PDF generation changes. No salary, payroll, settlement,
+employee, archive or attendance records are altered. Existing Admin/MD access and
+organisation isolation remain. Backup and backend readiness rollback included.
+Keep the printed backup path in case support is needed.
+
+Validation: 9 SQLite identity tests passed: archived employee, actor names, vendor,
+settlement IDs, tenant isolation, missing name, missing ID and read-only queries.
+Python compilation and repeat-run checks passed with/without the salary-hold hook.
+Live PostgreSQL queries and real PDF download have not been run here. After install,
+verify one employee settlement and vendor settlement PDF, and send a screenshot.

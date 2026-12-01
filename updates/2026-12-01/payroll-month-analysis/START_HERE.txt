@@ -1,0 +1,43 @@
+PAYROLL MONTH-TO-MONTH ANALYSIS
+
+1. Extract the entire ZIP to a new folder.
+2. Run START_INSTALL.cmd and select your existing Lightsail PEM key.
+3. Wait for PAYROLL MONTH ANALYSIS UPDATE INSTALLED.
+4. Open Financial Records > Payroll runs > Download PDF for the required month.
+5. A new Payroll month comparison page appears at the END of the regenerated PDF.
+   Detailed component/person analysis can continue onto further pages.
+
+No APK rebuild, payroll recalculation or new approval is needed. Old downloaded
+PDFs do not change; download again after installation. This updates Financial
+Records payroll PDFs, not the separate Payroll workspace print-register action.
+
+Includes previous/current payable, change and percentage, employee/vendor subtotals,
+earnings, allowances, overtime, arrears, fixed/other deductions, advance recovery,
+held salary, headcount and named person-by-person changes. Names use the shared
+Financial Records resolver; install the Person Names fix for name + employee code.
+Each component's effect bridges the exact saved payable change. Unclassified gross
+and unexplained saved-item adjustments are shown instead of inventing reasons.
+Absence proration already included in earned amounts is not deducted a second time.
+A saved hold remains a hold in that month's snapshot even if later released.
+
+Comparison uses the preceding calendar month's single FINALIZED full-month run
+within the same organisation. Partial periods, missing/ambiguous baseline, duplicate
+person rows or missing item data show comparison-unavailable text. Currency groups
+stay separate; zero baseline percentages are not invented. Saved run totals are
+reconciled to item sums where a single known currency is present. Currency changes
+are flagged and never subtracted across currencies. Membership changes are not
+assumed to prove an employee joined or left. This explains saved payroll differences;
+it is NOT a future salary forecast, payment confirmation or automatic correction.
+
+No salary, bank, payroll, attendance, employee or database values are modified.
+Existing permissions, organisation scoping, download tickets, salary-hold and
+person-name fixes remain. Installer backs up all affected source, restarts backend,
+checks readiness, and restores source after restart/readiness failure.
+
+Validation: 12 SQLite/query-and-calculation checks passed for the screenshot
+amounts, holds, missing/ambiguous baseline, partial period, tenant isolation,
+currencies, added/missing people, zero denominator, read-only operation and totals.
+Real ReportLab PDF rendering passed with the analysis starting on a new page.
+Source syntax, repeat-run and compatibility checks passed. Live PostgreSQL data
+and production PDF workflow have NOT been tested here. After installation send
+the analysis page for review before relying on its figures for payroll decisions.

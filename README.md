@@ -83,6 +83,8 @@ Firebase client configuration, server credentials, JWT signing secrets, database
 
 ## Latest updates
 
+See [1 December financial records and mobile payroll updates](docs/UPDATES_2026_12_01.md).
+
 See [22 November web, Android and attendance updates](docs/UPDATES_2026_11_22.md) for the latest source changes and validation limits.
 
 See [updates through 24 October 2026](docs/UPDATES_2026_10_24.md) for the integrated workforce, cashier, attendance, financial download and payroll changes, setup requirements and validation.

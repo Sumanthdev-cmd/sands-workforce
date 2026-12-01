@@ -146,3 +146,63 @@ def export_data(db,user,kind,record_id):
     return {'title':CATEGORIES[kind][0],'organization':user.organization.name,'code':user.organization.code,'id':str(record_id),'status':saved_status(kind,row),'currency':row.get('currency') or 'INR','generated_at':datetime.now(timezone.utc).strftime('%d/%m/%Y %H:%M:%S UTC'),'exported_by':user.employee_code,'sections':sections}
 
 # date-display-ddmmyyyy-v1
+
+# financial-payroll-holds-v1
+from app.services import financial_salary_holds as _salary_hold_records
+import sys as _financial_sys
+_original_hold_listing = listing
+_original_hold_record = record
+_original_hold_export = export_data
+
+def listing(db,org,kind,start=None,end=None,offset=0):
+    if kind=='salary-holds':return _salary_hold_records.listing(_financial_sys.modules[__name__],db,org,start,end,offset)
+    return _original_hold_listing(db,org,kind,start,end,offset)
+
+def record(db,org,kind,record_id):
+    if kind=='salary-holds':return _salary_hold_records.get_record(_financial_sys.modules[__name__],db,org,record_id)
+    return _original_hold_record(db,org,kind,record_id)
+
+def export_data(db,user,kind,record_id):
+    if kind=='salary-holds':return _salary_hold_records.export(_financial_sys.modules[__name__],db,user,record_id)
+    return _original_hold_export(db,user,kind,record_id)
+
+# financial-person-names-v1
+from app.services import financial_person_names as _financial_names
+import sys as _financial_names_sys
+_names_previous_listing = listing
+_names_previous_export = export_data
+
+def resolve(db,org,key,value):
+    return _financial_names.resolve(_financial_names_sys.modules[__name__],db,org,key,value)
+
+def fields(db,org,row):
+    return _financial_names.fields(_financial_names_sys.modules[__name__],db,org,row)
+
+def listing(db,org,kind,start=None,end=None,offset=0):
+    result=_names_previous_listing(db,org,kind,start,end,offset)
+    if kind in ('employee-settlement','vendor-settlement'):
+        result=dict(result);result['items']=[dict(item) for item in result['items']]
+        for item in result['items']:
+            from uuid import UUID as _NameUUID
+            identity=resolve(db,org,kind.split('-')[0]+'_id',_NameUUID(item['id']))
+            item['reference']=(identity or 'Name unavailable')+' ['+item['id']+']'
+    return result
+
+def export_data(db,user,kind,record_id):
+    data=_names_previous_export(db,user,kind,record_id)
+    data=dict(data)
+    exporter=resolve(db,user.organization_id,'actor_id',user.id)
+    if exporter:data['exported_by']=exporter
+    return data
+
+# payroll-month-analysis-v1
+from app.services import payroll_month_analysis as _payroll_month_analysis
+import sys as _payroll_analysis_sys
+_before_payroll_analysis_export = export_data
+
+def export_data(db,user,kind,record_id):
+    data=_before_payroll_analysis_export(db,user,kind,record_id)
+    if kind=='payroll':
+        data=dict(data)
+        data['sections']=list(data['sections'])+_payroll_month_analysis.comparison(_payroll_analysis_sys.modules[__name__],db,user,record_id)
+    return data
