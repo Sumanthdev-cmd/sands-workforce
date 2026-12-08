@@ -11,6 +11,7 @@ from pydantic import (
 
 
 OWNER_TYPES = {
+    "LEGAL_CASE",
     "ACCOUNT_SHEET",
     "EMPLOYEE",
     "VEHICLE",

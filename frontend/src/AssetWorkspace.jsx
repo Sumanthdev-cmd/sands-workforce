@@ -1,3 +1,4 @@
+import DocumentRenewals from "./DocumentRenewals";
 import DateField from "./DateField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest, uploadWithProgress } from "./lib/api";
@@ -918,6 +919,7 @@ export default function AssetWorkspace() {
 
   return (
     <div className="page">
+<DocumentRenewals scope="ASSETS" onSaved={load}/>
       <header className="page-header">
         <div>
           <span className="eyebrow">

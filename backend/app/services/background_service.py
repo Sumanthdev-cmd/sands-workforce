@@ -242,6 +242,11 @@ def enqueue_renewal_notifications(database: Session, days: int = 60) -> dict:
 
     for user in recipients:
         items = upcoming_renewals(database, user=user, days=days)
+        # These outlet documents have their own actionable reminders.
+        items = [
+            item for item in items
+            if item["renewal_type"] not in {"OUTLET_BLUEPRINT", "OUTLET_EXCISE_LICENSE"}
+        ]
 
         if not items:
             continue

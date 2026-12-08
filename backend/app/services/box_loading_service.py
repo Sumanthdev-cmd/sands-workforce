@@ -1,6 +1,6 @@
 """Tenant-scoped, server-calculated costs and an MD-gated payment register."""
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import json
 from uuid import uuid4
@@ -15,7 +15,8 @@ from app.models.box_loading import BoxLoadingAction, BoxLoadingRequest
 
 STATES = {"DRAFT", "PENDING_MD", "APPROVED", "REJECTED", "PAID"}
 INPUT_FIELDS = ("loading_date", "vehicle_type", "vehicle_number", "loading_rate", "loading_box_count", "transport_rate", "transport_box_count", "notes")
-MONEY_FIELDS = {"loading_rate", "transport_rate", "loading_cost", "transport_cost", "total_amount", "paid_amount"}
+RATE_FIELDS = ("loading_rate", "transport_rate")
+MONEY_FIELDS = {"loading_cost", "transport_cost", "total_amount", "paid_amount"}
 
 
 def roles_for(database, user):
@@ -31,10 +32,14 @@ def require_role(database, user, allowed):
 
 def calculated_inputs(payload):
     values = {field: getattr(payload, field) for field in INPUT_FIELDS}
-    for field in ("loading_rate", "transport_rate"):
-        values[field] = values[field].quantize(Decimal("0.01"))
-    values["loading_cost"] = values["loading_rate"] * values["loading_box_count"]
-    values["transport_cost"] = values["transport_rate"] * values["transport_box_count"]
+    for field in RATE_FIELDS:
+        rate = values[field]
+        two_places = rate.quantize(Decimal("0.01"))
+        # Keep the original fingerprint for retries of existing two-place requests.
+        values[field] = two_places if rate == two_places else rate.quantize(Decimal("0.0001"))
+    for prefix in ("loading", "transport"):
+        amount = values[f"{prefix}_rate"] * values[f"{prefix}_box_count"]
+        values[f"{prefix}_cost"] = amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     values["total_amount"] = values["loading_cost"] + values["transport_cost"]
     return values
 
@@ -47,7 +52,10 @@ def record_data(row):
             continue
         value = getattr(row, name)
         if value is not None:
-            if name in MONEY_FIELDS:
+            if name in RATE_FIELDS:
+                two_places = value.quantize(Decimal("0.01"))
+                value = format(two_places if value == two_places else value, "f")
+            elif name in MONEY_FIELDS:
                 value = format(value, ".2f")
             elif hasattr(value, "isoformat"):
                 value = value.isoformat()

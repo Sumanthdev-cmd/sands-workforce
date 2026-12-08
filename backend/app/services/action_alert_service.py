@@ -555,6 +555,22 @@ def get_action_counts(database: Session, user: User) -> dict[str, int]:
                 uid=uid,
             )
 
+    # dashboard-live-counts-v1
+    if "box_loading_requests" in tables:
+        box_statuses = []
+        if "ADMIN" in roles:
+            box_statuses.append("APPROVED")
+        if "MD" in roles:
+            box_statuses.append("PENDING_MD")
+        if box_statuses:
+            counts["box-loading"] = _count(
+                database,
+                "SELECT COUNT(*) FROM box_loading_requests "
+                "WHERE organization_id=:org AND status = ANY(:statuses)",
+                org=org,
+                statuses=box_statuses,
+            )
+
     # Employee leave requests are an MD-only action.
     if "MD" in roles and "leave_requests" in tables:
         counts["leave"] += _count(

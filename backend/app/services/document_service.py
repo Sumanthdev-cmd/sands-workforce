@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -71,6 +72,13 @@ def validate_document_owner(
     owner_type: str,
     owner_id: UUID | None,
 ) -> UUID | None:
+    # legal-document-access-v1
+    if owner_type == "LEGAL_CASE":
+        if not role_codes(database, user).intersection({"ADMIN", "MD"}):
+            raise HTTPException(403, "Only Admin and MD can upload case documents.")
+        if owner_id is None or not database.scalar(text("SELECT id FROM legal_cases WHERE id=:id AND organization_id=:org"), {"id":owner_id,"org":user.organization_id}):
+            raise HTTPException(404, "Case not found in your organisation.")
+        return owner_id
     if owner_type == "ACCOUNT_SHEET":
         roles = role_codes(database, user)
         if not roles.intersection(ACCOUNT_SHEET_UPLOAD_ROLES):
@@ -146,6 +154,10 @@ def ensure_document_access(
     user: User,
     document: DocumentRecord,
 ) -> None:
+    if document.owner_type == "LEGAL_CASE":
+        if not role_codes(database, user).intersection({"ADMIN", "MD"}):
+            raise HTTPException(403, "Only Admin and MD can access case documents.")
+        return
     if document.owner_type == "ACCOUNT_SHEET":
         roles = role_codes(database, user)
 
@@ -273,6 +285,14 @@ def complete_upload(
         document=document,
     )
 
+    # Complete outlet renewals under the outlet row lock.
+    from app.services.outlet_document_renewals import (
+        complete_outlet_document,
+        is_outlet_renewal_document,
+    )
+    if is_outlet_renewal_document(document):
+        return complete_outlet_document(database, user, document, etag)
+
     if document.status != "UPLOAD_PENDING":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -300,6 +320,9 @@ def list_documents(
         DocumentRecord.organization_id == user.organization_id,
         DocumentRecord.status != "ARCHIVED",
     )
+
+    if not roles.intersection({"ADMIN", "MD"}):
+        statement = statement.where(DocumentRecord.owner_type != "LEGAL_CASE")
 
     if is_document_manager(database, user):
         if not roles.intersection({"ADMIN", "MD"}):
@@ -344,9 +367,19 @@ def list_documents(
             DocumentRecord.category == category.strip().upper()
         )
 
+    # renewal-active-expiry-v1
     if expiring_only:
+        # document-expiry-window-v1
+        organization = getattr(user, "organization", None)
+        try:
+            zone = ZoneInfo(getattr(organization, "timezone", None) or "Asia/Kolkata")
+        except ZoneInfoNotFoundError:
+            zone = ZoneInfo("Asia/Kolkata")
+        today = datetime.now(zone).date()
         statement = statement.where(
-            DocumentRecord.expiry_date.is_not(None)
+            DocumentRecord.status.in_(("ACTIVE", "VERIFIED")),
+            DocumentRecord.expiry_date.is_not(None),
+            (DocumentRecord.expiry_date - DocumentRecord.alert_days_before) <= today,
         )
 
     return list(
@@ -387,6 +420,13 @@ def update_document(
         )
 
     changes = payload.model_dump(exclude_unset=True)
+
+    if document.owner_type == "OUTLET" and document.category == "OUTLET_BLUEPRINT":
+        issue_date = changes.get("issue_date", document.issue_date)
+        expiry_date = changes.get("expiry_date", document.expiry_date)
+        if issue_date and expiry_date and expiry_date < issue_date:
+            raise HTTPException(422, "Blueprint expiry cannot be before its issue date.")
+
 
     if "category" in changes and changes["category"]:
         changes["category"] = changes["category"].strip().upper()
