@@ -1,3 +1,5 @@
+// document-upload-retry-v1
+import PendingDocumentUploads, {RetryDocument,isUploadPending,DocumentReadyActions} from "./DocumentUploadRetry";
 import {useEffect,useRef,useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
 import {apiRequest,uploadWithProgress} from './lib/api';
@@ -61,7 +63,7 @@ export default function LegalCasesWorkspace(){
   setNotice(result.message);setEditor(null);await Promise.all([loadList(),loadSummary()]);
  }catch(e){setError(errorText(e))}finally{setBusy(false)}}
  async function download(d){setError('');try{const r=await apiRequest(`/documents/${d.id}/download-url`);const a=document.createElement('a');a.href=r.download_url;a.target='_blank';a.rel='noopener';a.click()}catch(e){setError(errorText(e))}}
- return <div className="page">
+ return <div className="page"><PendingDocumentUploads ownerType="LEGAL_CASE"/>
  <header className="page-header">
   <div><h1>Complaints & Court Cases</h1><p>Police complaints, court cases, fines, notices and supporting records.</p></div>
   <button className="primary-button" onClick={()=>openCase(false)}>Add legal record</button>

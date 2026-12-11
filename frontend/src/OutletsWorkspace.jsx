@@ -1,3 +1,6 @@
+// document-upload-retry-v1
+import PendingDocumentUploads, {RetryDocument,isUploadPending,DocumentReadyActions} from "./DocumentUploadRetry";
+// outlet-accounts-v1
 import DocumentRenewals from "./DocumentRenewals";
 import DateField from "./DateField";
 import {useSearchParams} from "react-router-dom";
@@ -9,6 +12,7 @@ import {apiRequest,uploadWithProgress} from "./lib/api";
 const MGMT=["ADMIN","MD","GM","MANAGER"];
 
 const emptyForm={
+  accounts_incharge_employee_id:"",
   code:"",name:"",outlet_type:"SHOP",cluster_name:"",address:"",
   latitude:"",longitude:"",attendance_radius_meters:150,vendor_id:"",vendor_name:"",
   vendor_contact_person:"",vendor_phone:"",vendor_email:"",
@@ -41,6 +45,7 @@ const blankExtraExpiry=()=>({
 });
 
 const ALLOWED=[
+  "accounts_incharge_employee_id",
   "code","name","outlet_type","cluster_name","address","latitude","longitude","attendance_radius_meters",
   "vendor_id","vendor_name","vendor_contact_person","vendor_phone","vendor_email",
   "assistant_vendor_id","assistant_vendor_name","assistant_vendor_contact_person","assistant_vendor_phone","assistant_vendor_email",
@@ -144,6 +149,8 @@ export default function OutletsWorkspace(){
 
   const [rows,setRows]=useState([]);
   const [vendors,setVendors]=useState([]);
+  const [accountManagers,setAccountManagers]=useState([]);
+  const [accountManagersError,setAccountManagersError]=useState("");
   const [selected,setSelected]=useState(null);
   const [inspections,setInspections]=useState([]);
   const [documents,setDocuments]=useState([]);
@@ -179,6 +186,10 @@ export default function OutletsWorkspace(){
     if(!management)return;
     const v=await apiRequest("/operations/vendors").catch(()=>[]);
     setVendors(Array.isArray(v)?v:[]);
+    if(admin){
+      try{setAccountManagers(await apiRequest("/outlet-accounts/managers"));setAccountManagersError("")}
+      catch(err){setAccountManagersError(errorText(err))}
+    }
   }
 
   useEffect(()=>{load();loadOptions()},[]);
@@ -306,6 +317,7 @@ export default function OutletsWorkspace(){
       setBlueprintExpiry(currentDocument(docs,"OUTLET_BLUEPRINT")?.expiry_date||"");
       setShowDocumentManager(false);
       setEdit(editing?{
+        accounts_incharge_employee_id:outlet.accounts_incharge_employee_id||"",
         name:outlet.name||"",outlet_type:outlet.outlet_type||"SHOP",
         cluster_name:outlet.cluster_name||"",address:outlet.address||"",
         latitude:outlet.latitude??"",longitude:outlet.longitude??"",
@@ -460,6 +472,12 @@ export default function OutletsWorkspace(){
 
       <form className="outlet-form" onSubmit={create}>
         <div className="form-grid">
+          <label>Shop / outlet accounts incharge<select value={form.accounts_incharge_employee_id} disabled={busy||!!accountManagersError}
+              onChange={e=>setForm({...form,accounts_incharge_employee_id:e.target.value})}>
+              <option value="">Not assigned</option>
+              {form.accounts_incharge_employee_id&&!accountManagers.some(p=>p.id===form.accounts_incharge_employee_id)&&<option value={form.accounts_incharge_employee_id}>Current assignment</option>}
+              {accountManagers.map(p=><option key={p.id} value={p.id}>{p.name} ({p.code})</option>)}
+            </select>{accountManagersError&&<small role="alert">{accountManagersError}</small>}</label>
           <label>Outlet code *<input required disabled={busy} value={form.code} onChange={e=>setForm({...form,code:e.target.value.toUpperCase()})}/></label>
           <label>Shop / outlet name *<input required disabled={busy} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
           <label>Outlet type<select disabled={busy} value={form.outlet_type} onChange={e=>setForm({...form,outlet_type:e.target.value})}>
@@ -536,6 +554,7 @@ export default function OutletsWorkspace(){
             <h3>{o.name}</h3><p>{o.address}</p>
             <dl>
               <div><dt>Cluster</dt><dd>{o.cluster_name||"—"}</dd></div>
+              <div><dt>Accounts incharge</dt><dd>{o.accounts_incharge_name||"Not assigned"}</dd></div>
               <div><dt>Vendor</dt><dd>{o.vendor_name||"—"}</dd></div>
               <div><dt>Assistant</dt><dd>{o.assistant_vendor_name||"—"}</dd></div>
               <div><dt>Parcel</dt><dd>{o.parcel_vendor_name||"—"}</dd></div>
@@ -571,6 +590,12 @@ export default function OutletsWorkspace(){
       {admin&&edit&&<form className="outlet-edit-form" onSubmit={save}>
         <h3>Edit outlet</h3>
         <div className="form-grid">
+          <label>Shop / outlet accounts incharge<select value={edit.accounts_incharge_employee_id} disabled={busy||!!accountManagersError}
+              onChange={e=>setEdit({...edit,accounts_incharge_employee_id:e.target.value})}>
+              <option value="">Not assigned</option>
+              {edit.accounts_incharge_employee_id&&!accountManagers.some(p=>p.id===edit.accounts_incharge_employee_id)&&<option value={edit.accounts_incharge_employee_id}>Current assignment</option>}
+              {accountManagers.map(p=><option key={p.id} value={p.id}>{p.name} ({p.code})</option>)}
+            </select>{accountManagersError&&<small role="alert">{accountManagersError}</small>}</label>
           <label>Name<input disabled={busy} value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})}/></label>
           <label>Type<input disabled={busy} value={edit.outlet_type} onChange={e=>setEdit({...edit,outlet_type:e.target.value.toUpperCase()})}/></label>
           <label>Cluster<input disabled={busy} value={edit.cluster_name} onChange={e=>setEdit({...edit,cluster_name:e.target.value})}/></label>
@@ -677,6 +702,7 @@ export default function OutletsWorkspace(){
         </article>
       </div>
 
+      {selected&&<PendingDocumentUploads ownerType="OUTLET" ownerId={selected.id} onSaved={()=>open(selected.id,{editing:false})} refreshKey={documents.length}/>}
       {admin&&showDocumentManager&&<section
         className="subpanel"
         ref={documentManagerRef}

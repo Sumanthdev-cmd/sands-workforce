@@ -111,3 +111,7 @@ api_router.include_router(legal_cases_router)
 # document-renewals-v1
 from app.api.routes.document_renewals import router as document_renewals_router
 api_router.include_router(document_renewals_router)
+
+# outlet-accounts-v1
+from app.api.routes.outlet_accounts import router as outlet_accounts_router
+api_router.include_router(outlet_accounts_router)

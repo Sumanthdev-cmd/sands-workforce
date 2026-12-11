@@ -293,14 +293,31 @@ def complete_upload(
     if is_outlet_renewal_document(document):
         return complete_outlet_document(database, user, document, etag)
 
+    # document-upload-retry-v1
+    from app.services.storage_service import get_s3_client
+    document = database.scalar(select(DocumentRecord).where(
+        DocumentRecord.id == document_id,
+        DocumentRecord.organization_id == user.organization_id,
+    ).with_for_update().execution_options(populate_existing=True))
+    if document is None:
+        raise HTTPException(404, "Document not found.")
+    if document.status in ("ACTIVE", "VERIFIED"):
+        return document
+
     if document.status != "UPLOAD_PENDING":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only pending uploads can be completed.",
         )
 
+    try:
+        stored = get_s3_client().head_object(Bucket=document.s3_bucket, Key=document.s3_key)
+    except Exception as exc:
+        raise HTTPException(409, "The file could not be confirmed in storage. Retry the upload.") from exc
+    if document.file_size is not None and stored.get("ContentLength") != document.file_size:
+        raise HTTPException(422, "Stored file size does not match the upload. Retry the original file.")
     document.status = "ACTIVE"
-    document.etag = etag
+    document.etag = stored.get("ETag", "").strip('"') or etag
     database.commit()
     database.refresh(document)
     return document
@@ -500,7 +517,7 @@ def prepare_download(
         document=document,
     )
 
-    if document.status == "UPLOAD_PENDING":
+    if document.status in ("UPLOAD_PENDING", "UPLOAD_FAILED", "FAILED"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Upload is not completed yet.",
@@ -544,7 +561,7 @@ def prepare_preview(
         document=document,
     )
 
-    if document.status == "UPLOAD_PENDING":
+    if document.status in ("UPLOAD_PENDING", "UPLOAD_FAILED", "FAILED"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Upload is not completed yet.",

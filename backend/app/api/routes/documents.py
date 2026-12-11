@@ -86,6 +86,78 @@ def document_owner_options(
     }
 
 
+# document-upload-retry-v1
+@router.post("/{document_id}/retry-upload")
+def retry_document_upload(
+    document_id: UUID,
+    current_user: CurrentUser,
+    database: DatabaseSession,
+    file_size: int | None = Query(None, ge=1, le=50_000_000),
+):
+    from sqlalchemy import select
+    from fastapi import HTTPException
+    from uuid import uuid4
+    from app.models import DocumentRecord
+    from app.services.document_service import (
+        ensure_document_access,
+        safe_file_name, is_document_manager,
+    )
+    from app.services.storage_service import create_upload_url, get_s3_client
+
+    document = database.scalar(select(DocumentRecord).where(
+        DocumentRecord.id == document_id,
+        DocumentRecord.organization_id == current_user.organization_id,
+    ).with_for_update())
+    if document is None:
+        raise HTTPException(404, "Document not found.")
+    ensure_document_access(database, user=current_user, document=document)
+    if document.uploaded_by_user_id != current_user.id:
+        if not is_document_manager(database, current_user):
+            raise HTTPException(403, "Only the uploader or a document manager can retry this document.")
+        if document.owner_type == "ACCOUNT_SHEET":
+            raise HTTPException(403, "Only the original uploader can retry discrepancy evidence.")
+    if document.status in ("ACTIVE", "VERIFIED", "SUPERSEDED"):
+        return {"state": "complete"}
+    if document.status not in ("UPLOAD_PENDING", "UPLOAD_FAILED", "FAILED"):
+        raise HTTPException(409, "This document is no longer awaiting upload.")
+
+    # Keep renewal and legal confirmation on their native paths, which record history.
+    if (document.extra_data or {}).get("renewal_source_type"):
+        finish_path = f"/document-renewals/{document.id}/finish"
+    elif document.owner_type == "LEGAL_CASE":
+        finish_path = f"/legal-cases/{document.owner_id}/documents/{document.id}/finish"
+    else:
+        finish_path = f"/documents/{document.id}/complete"
+
+    if file_size is None:
+        try:
+            head = get_s3_client().head_object(Bucket=document.s3_bucket, Key=document.s3_key)
+        except Exception:
+            return {"state": "needs_file", "message": "The original file could not be confirmed in storage. Choose the same file again."}
+        if document.file_size is None or head.get("ContentLength") != document.file_size:
+            return {"state": "needs_file", "message": "The stored file size could not be confirmed. Choose the original file again."}
+        document.status = "UPLOAD_PENDING"
+        database.commit()
+        return {"state": "uploaded", "finish_path": finish_path, "etag": head.get("ETag", "").strip('"')}
+
+    if document.file_size is not None and file_size != document.file_size:
+        raise HTTPException(422, "Choose the original file with the same file size.")
+    # A new object key isolates this attempt from old, still-valid upload links.
+    key = (f"organizations/{document.organization_id}/{document.owner_type.lower()}/"
+           f"{document.owner_id or 'general'}/{document.id}/retry-{uuid4().hex}/"
+           f"{safe_file_name(document.file_name)}")
+    try:
+        url = create_upload_url(bucket=document.s3_bucket, key=key, content_type=document.content_type)
+    except Exception as exc:
+        raise HTTPException(503, "Could not prepare a fresh secure upload link.") from exc
+    document.s3_key = key
+    document.file_size = file_size
+    document.status = "UPLOAD_PENDING"
+    document.etag = None
+    database.commit()
+    return {"state": "ready", "upload_url": url, "content_type": document.content_type, "finish_path": finish_path}
+
+
 @router.post(
     "/presign-upload",
     response_model=PresignedUploadResponse,

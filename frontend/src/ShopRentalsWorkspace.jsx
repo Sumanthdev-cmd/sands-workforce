@@ -1,3 +1,5 @@
+// document-upload-retry-v1
+import PendingDocumentUploads, {RetryDocument,isUploadPending,DocumentReadyActions} from "./DocumentUploadRetry";
 import {useRef as useRentalPreviewRef} from "react";
 import {isNativeWorkday as isRentalPreviewNative} from "./lib/nativeWorkday";
 import DateField from "./DateField";
@@ -319,6 +321,7 @@ export default function ShopRentalsWorkspace(){
   if(!canManage)return <div className="page"><div className="empty-state">Shop rental access is restricted to management roles.</div></div>;
 
   return <div className="page">
+    <PendingDocumentUploads categories={["VENDOR_DEPOSIT","VENDOR_DEPOSIT_REFUND","SHOP_RENTAL_AGREEMENT","SHOP_RENTAL_ADVANCE","SHOP_RENTAL_ADVANCE_REFUND"]} onSaved={load}/>
     <dialog ref={documentDialog} onClose={closeDocument} aria-labelledby="rental-document-title"
       style={{width:"min(760px, calc(100% - 24px))",maxHeight:"90vh",padding:20,border:"1px solid #dbe3ef",borderRadius:16,boxSizing:"border-box"}}>
       <div className="panel-header">

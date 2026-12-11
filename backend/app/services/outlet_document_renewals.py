@@ -32,7 +32,8 @@ def complete_outlet_document(database, user, document, etag):
     if outlet is None:
         raise HTTPException(404, "The outlet for this document could not be found.")
 
-    database.refresh(document)
+    # document-upload-retry-v1
+    database.refresh(document, with_for_update=True)
     if document.status in (*CURRENT_STATUSES, "SUPERSEDED"):
         return document
     if document.status != "UPLOAD_PENDING":
