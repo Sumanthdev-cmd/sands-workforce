@@ -1,0 +1,10 @@
+[Unit]
+Description=Check SandS court hearing reminders every five minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+Persistent=true
+Unit=sands-legal-reminders.service
+
+[Install]
+WantedBy=timers.target

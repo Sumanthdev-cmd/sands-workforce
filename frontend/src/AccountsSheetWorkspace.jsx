@@ -1,3 +1,5 @@
+// outlet-accounts-v1
+import OutletDailySales, {AssignedSheetName} from "./OutletDailySales";
 import DateField from "./DateField";
 import {displayDate as formatDisplayDate,dateOptions} from "./lib/displayDates";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -22,7 +24,7 @@ function localDate() {
 function newSheet() {
   return {
     localId: crypto.randomUUID(),
-    sheet_name: "",
+    sheet_name: "", outlet_id:"", manual_sheet:false,
     sheet_generated_on: localDate(),
     has_discrepancy: false,
     discrepancy_reason: "",
@@ -477,6 +479,7 @@ export default function AccountsSheetWorkspace() {
           notes: form.notes.trim() || null,
           items: form.items.map((item) => ({
             sheet_name: item.sheet_name.trim(),
+            outlet_id: item.outlet_id||null,
             sheet_generated_on: item.sheet_generated_on,
             has_discrepancy: item.has_discrepancy,
             discrepancy_reason: item.has_discrepancy
@@ -735,18 +738,7 @@ export default function AccountsSheetWorkspace() {
                   </div>
 
                   <div className="form-grid">
-                    <label>
-                      Sheet Name *
-                      <input
-                        required
-                        disabled={submitting}
-                        value={item.sheet_name}
-                        placeholder="Example: Daily Sales Register"
-                        onChange={(event) =>
-                          updateSheet(index, { sheet_name: event.target.value })
-                        }
-                      />
-                    </label>
+                    <AssignedSheetName item={item} disabled={submitting} onChange={changes=>updateSheet(index,changes)}/>
 
                     <label>
                       Sheet Generated Date *
@@ -758,7 +750,7 @@ export default function AccountsSheetWorkspace() {
                         value={item.sheet_generated_on}
                         onChange={(event) =>
                           updateSheet(index, {
-                            sheet_generated_on: event.target.value,
+                            sheet_generated_on: event.target.value, outlet_id:"", sheet_name:"", manual_sheet:false,
                           })
                         }
                       />
@@ -923,6 +915,7 @@ export default function AccountsSheetWorkspace() {
           </div>
         </div>
 
+        <OutletDailySales/>
         {loading ? (
           <div className="skeleton-lines" />
         ) : reports.length === 0 ? (

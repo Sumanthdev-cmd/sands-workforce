@@ -1,3 +1,4 @@
+# outlet-accounts-v1
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
@@ -6,6 +7,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class AccountSheetItemCreate(BaseModel):
+    outlet_id: UUID | None = None
     sheet_name: str = Field(min_length=2, max_length=250)
     sheet_generated_on: date
     has_discrepancy: bool = False
@@ -104,6 +106,7 @@ class AccountSheetResolveRequest(BaseModel):
 
 
 class AccountSheetItemResponse(BaseModel):
+    outlet_id: UUID | None = None
     id: UUID
     report_id: UUID
     verification_date: date

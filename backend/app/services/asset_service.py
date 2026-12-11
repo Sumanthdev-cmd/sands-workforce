@@ -342,7 +342,7 @@ def upcoming_renewals(
             DocumentRecord.organization_id == user.organization_id,
             DocumentRecord.expiry_date.is_not(None),
             DocumentRecord.expiry_date <= end_date,
-            DocumentRecord.status != "ARCHIVED",
+            DocumentRecord.status.notin_(("ARCHIVED", "SUPERSEDED")),
         )
     ).all()
 
@@ -465,3 +465,8 @@ def upcoming_renewals(
             item["title"],
         ),
     )
+
+# document-renewals-v1
+def upcoming_renewals(database, *, user, days):
+    from app.services.document_renewal_service import due_items
+    return due_items(database, user, days)

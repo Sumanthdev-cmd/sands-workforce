@@ -1,3 +1,4 @@
+# outlet-accounts-v1
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -166,6 +167,9 @@ class AccountSheetVerificationItem(TimestampMixin, Base):
         ForeignKey("account_sheet_verifications.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
+    )
+    outlet_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("outlets.id"), nullable=True
     )
     sheet_name: Mapped[str] = mapped_column(
         String(250),

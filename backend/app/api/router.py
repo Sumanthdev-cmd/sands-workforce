@@ -103,3 +103,15 @@ from app.api.routes.financial_records import router as financial_records_router
 api_router.include_router(financial_records_router)
 
 # financial-records-update-v1
+
+# legal-cases-v1
+from app.api.routes.legal_cases import router as legal_cases_router
+api_router.include_router(legal_cases_router)
+
+# document-renewals-v1
+from app.api.routes.document_renewals import router as document_renewals_router
+api_router.include_router(document_renewals_router)
+
+# outlet-accounts-v1
+from app.api.routes.outlet_accounts import router as outlet_accounts_router
+api_router.include_router(outlet_accounts_router)
