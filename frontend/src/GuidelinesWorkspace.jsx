@@ -21,6 +21,7 @@ function Guidelines({canDelete}) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [preview, setPreview] = useState(null);
+  const [failedUpload, setFailedUpload] = useState(null);
 
   async function perform(action, operation) {
     setBusy(action);
@@ -45,6 +46,7 @@ function Guidelines({canDelete}) {
 
   function upload(event) {
     event.preventDefault();
+    if (busy || failedUpload) return;
     const form = event.currentTarget;
     const body = new FormData(form);
     if (body.get("document").size > 10 * 1024 * 1024) {
@@ -52,10 +54,22 @@ function Guidelines({canDelete}) {
       setError("Guidelines documents must be 10 MB or smaller.");
       return;
     }
+    body.set("upload_id", crypto.randomUUID());
+    return sendUpload({form, body});
+  }
+
+  function sendUpload(attempt) {
     return perform("upload", async () => {
-      const uploaded = await apiRequest("/guidelines", {method: "POST", body});
-      setDocuments(previous => previous && [uploaded, ...previous]);
-      form.reset();
+      let uploaded;
+      try {
+        uploaded = await apiRequest("/guidelines", {method: "POST", body: attempt.body});
+      } catch (err) {
+        setFailedUpload(attempt);
+        throw err;
+      }
+      setFailedUpload(null);
+      setDocuments(previous => previous && [uploaded, ...previous.filter(item => item.id !== uploaded.id)]);
+      attempt.form.reset();
       setMessage("Document uploaded.");
       if (!documents) setDocuments(await apiRequest("/guidelines"));
     });
@@ -86,16 +100,23 @@ function Guidelines({canDelete}) {
       {message && <p className="success-banner" role="status">{message}</p>}
       <section className="panel">
         <h2>Upload document</h2>
-        <form className="schema-form" onSubmit={upload}>
+        <form className="schema-form" onSubmit={upload} onChange={() => setFailedUpload(null)}>
           <label>Title <input name="title" required maxLength={180} disabled={!!busy}/></label>
           <label>
             Document
             <input name="document" type="file" accept={SUPPORTED_FILES} required disabled={!!busy}/>
             <small className="muted">PDF, PNG, JPG, DOCX, XLSX or PPTX. Maximum 10 MB.</small>
           </label>
-          <button className="primary-button" disabled={!!busy}>
-            {busy === "upload" ? "Uploading…" : "Upload document"}
-          </button>
+          {failedUpload ? (
+            <button type="button" className="primary-button" disabled={!!busy}
+              onClick={() => sendUpload(failedUpload)}>
+              {busy === "upload" ? "Retrying…" : "Retry Upload"}
+            </button>
+          ) : (
+            <button className="primary-button" disabled={!!busy}>
+              {busy === "upload" ? "Uploading…" : "Upload document"}
+            </button>
+          )}
         </form>
       </section>
       <section className="panel">

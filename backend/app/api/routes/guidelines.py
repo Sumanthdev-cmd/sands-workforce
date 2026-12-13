@@ -61,6 +61,7 @@ def upload_guideline(
     database: Database,
     title: Annotated[str, Form(max_length=180)],
     document: Annotated[UploadFile, File()],
+    upload_id: Annotated[UUID | None, Form()] = None,
 ):
     require_role(database, user, GUIDELINE_ROLES)
     clean_title = title.strip()
@@ -81,7 +82,7 @@ def upload_guideline(
     if not data.startswith(signature):
         raise HTTPException(415, "The file content does not match its extension.")
 
-    document_id = uuid4()
+    document_id = upload_id or uuid4()
     key = f"organizations/{user.organization_id}/guidelines/{document_id}/{file_name}"
     try:
         bucket, _ = get_storage_config()
@@ -97,12 +98,26 @@ def upload_guideline(
             VALUES
                 (:id, :organization_id, :title, :file_name, :content_type,
                  :bucket, :key, :user_id)
+            ON CONFLICT (id) DO NOTHING
             RETURNING id, title, file_name, uploaded_at
         """),
         {"id": document_id, "organization_id": user.organization_id, "title": clean_title,
          "file_name": file_name, "content_type": content_type, "bucket": bucket,
          "key": key, "user_id": user.id},
-    ).mappings().one()
+    ).mappings().one_or_none()
+    if row is None:
+        existing = database.execute(
+            text("""
+                SELECT id, title, file_name, uploaded_at
+                FROM guideline_documents
+                WHERE id = :id AND organization_id = :organization_id
+                  AND uploaded_by_user_id = :user_id AND deleted_at IS NULL
+            """),
+            {"id": document_id, "organization_id": user.organization_id, "user_id": user.id},
+        ).mappings().one_or_none()
+        if existing is None or existing["title"] != clean_title or existing["file_name"] != file_name:
+            raise HTTPException(409, "This upload attempt cannot be reused. Start a new upload.")
+        return dict(existing)
     try:
         storage.put_object(Bucket=bucket, Key=key, Body=data, ContentType=content_type)
     except (BotoCoreError, ClientError, RuntimeError) as exc:
