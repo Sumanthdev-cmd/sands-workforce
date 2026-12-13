@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-Rate = Annotated[Decimal, Field(ge=0, le=1000000, max_digits=9, decimal_places=2, allow_inf_nan=False)]
+Rate = Annotated[Decimal, Field(ge=0, le=1000000, max_digits=11, decimal_places=4, allow_inf_nan=False)]
 Count = Annotated[int, Field(strict=True, ge=1, le=1000000)]
 
 

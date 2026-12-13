@@ -1,3 +1,5 @@
+// document-upload-retry-v1
+import PendingDocumentUploads, {RetryDocument,isUploadPending,DocumentReadyActions} from "./DocumentUploadRetry";
 import DateField from "./DateField";
 import {displayDate as formatDisplayDate,dateOptions} from "./lib/displayDates";
 import {useEffect,useMemo,useRef,useState} from "react";
@@ -237,6 +239,7 @@ export default function ExpensesWorkspace(){
   function markPaid(){if(review.payment_reference.trim().length<2){setError("Enter the payment reference.");return}return act("Claim marked as paid.",`/expenses/claims/${selected.id}/mark-paid`,{payment_reference:review.payment_reference.trim(),note:review.payment_note.trim()||null})}
 
   return <div className="page expenses-workspace">
+      <PendingDocumentUploads ownerType="EXPENSE" ownerId={selected?.id} onSaved={()=>selected?openClaim(selected.id):load()} refreshKey={documents.length}/>
     <header className="page-header">
       <div>
         <span className="eyebrow">Expenses & TA/DA</span>

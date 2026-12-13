@@ -26,6 +26,7 @@ from app.api.routes.documents import router as documents_router
 from app.api.routes.employees import router as employees_router
 from app.api.routes.expenses import router as expenses_router
 from app.api.routes.geofences import router as geofences_router
+from app.api.routes.guidelines import router as guidelines_router
 from app.api.routes.health import router as health_router
 from app.api.routes.leave import router as leave_router
 from app.api.routes.locations import router as locations_router
@@ -58,6 +59,7 @@ api_router.include_router(salary_advances_router)
 api_router.include_router(expenses_router)
 api_router.include_router(account_sheet_verifications_router)
 api_router.include_router(documents_router)
+api_router.include_router(guidelines_router)
 api_router.include_router(assets_router)
 api_router.include_router(background_router)
 api_router.include_router(appointments_router)
@@ -103,3 +105,15 @@ from app.api.routes.financial_records import router as financial_records_router
 api_router.include_router(financial_records_router)
 
 # financial-records-update-v1
+
+# legal-cases-v1
+from app.api.routes.legal_cases import router as legal_cases_router
+api_router.include_router(legal_cases_router)
+
+# document-renewals-v1
+from app.api.routes.document_renewals import router as document_renewals_router
+api_router.include_router(document_renewals_router)
+
+# outlet-accounts-v1
+from app.api.routes.outlet_accounts import router as outlet_accounts_router
+api_router.include_router(outlet_accounts_router)

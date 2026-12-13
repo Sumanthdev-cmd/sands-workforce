@@ -1,4 +1,9 @@
+// document-upload-retry-v1
+import PendingDocumentUploads, {RetryDocument,isUploadPending,DocumentReadyActions} from "./DocumentUploadRetry";
+// outlet-accounts-v1
+import DocumentRenewals from "./DocumentRenewals";
 import DateField from "./DateField";
+import {useSearchParams} from "react-router-dom";
 import {displayDate as formatDisplayDate,dateOptions} from "./lib/displayDates";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {useAuth} from "./context/AuthContext";
@@ -7,6 +12,7 @@ import {apiRequest,uploadWithProgress} from "./lib/api";
 const MGMT=["ADMIN","MD","GM","MANAGER"];
 
 const emptyForm={
+  accounts_incharge_employee_id:"",
   code:"",name:"",outlet_type:"SHOP",cluster_name:"",address:"",
   latitude:"",longitude:"",attendance_radius_meters:150,vendor_id:"",vendor_name:"",
   vendor_contact_person:"",vendor_phone:"",vendor_email:"",
@@ -23,20 +29,23 @@ const DOC_TYPES=[
   {key:"excise",category:"OUTLET_EXCISE_LICENSE",label:"Excise Licence",expiryField:"excise_expiry_date"},
   {key:"trade",category:"OUTLET_TRADE_LICENSE",label:"Trade / Business Licence",expiryField:"licence_expiry_date"},
   {key:"rent",category:"OUTLET_RENT_AGREEMENT",label:"Rent Agreement",expiryField:"rent_agreement_expiry_date"},
-  {key:"blueprint",category:"OUTLET_BLUEPRINT",label:"Blueprint / Approved Plan",blueprint:true},
+  {key:"blueprint",category:"OUTLET_BLUEPRINT",label:"Blueprint / Approved Plan",customExpiry:"blueprint_expiry_date"},
   {key:"fire",category:"OUTLET_FIRE_NOC",label:"Fire NOC",customExpiry:"fire_noc_expiry_date"},
   {key:"local",category:"OUTLET_LOCAL_APPROVAL",label:"Police / Local Approval",customExpiry:"local_approval_expiry_date"},
   {key:"other",category:"OUTLET_OTHER",label:"Other Outlet Document",customExpiry:"other_document_expiry_date"},
 ];
 
+const RENEWAL_TYPES=DOC_TYPES.filter(type=>["excise","blueprint"].includes(type.key));
 const blankFiles=()=>Object.fromEntries(DOC_TYPES.map(x=>[x.key,null]));
 const blankExtraExpiry=()=>({
+  blueprint_expiry_date:"",
   fire_noc_expiry_date:"",
   local_approval_expiry_date:"",
   other_document_expiry_date:"",
 });
 
 const ALLOWED=[
+  "accounts_incharge_employee_id",
   "code","name","outlet_type","cluster_name","address","latitude","longitude","attendance_radius_meters",
   "vendor_id","vendor_name","vendor_contact_person","vendor_phone","vendor_email",
   "assistant_vendor_id","assistant_vendor_name","assistant_vendor_contact_person","assistant_vendor_phone","assistant_vendor_email",
@@ -90,8 +99,8 @@ function CreateDocumentGrid({
         <p className="muted">
           {type.expiryField
             ?`Uses the matching expiry date entered in Outlet Details above.`
-            :type.blueprint
-              ?"Upload the approved blueprint / plan."
+            :type.key==="blueprint"
+              ?"Upload the approved plan and enter its expiry date for renewal alerts."
               :"Upload an image or PDF and optionally record expiry."}
         </p>
 
@@ -99,6 +108,7 @@ function CreateDocumentGrid({
           Document File
           <input
             type="file"
+            required={type.key==="blueprint"&&!!expiry}
             accept=".pdf,image/*"
             disabled={busy}
             onChange={e=>setFiles({...files,[type.key]:e.target.files?.[0]||null})}
@@ -111,11 +121,12 @@ function CreateDocumentGrid({
         </label>
 
         {type.customExpiry&&<label>
-          Expiry / Renewal Date
+          {type.key==="blueprint"?"Blueprint Expiry Date":"Expiry / Renewal Date"}
           <DateField
             type="date"
             disabled={busy}
             value={expiry}
+            required={type.key==="blueprint"&&!!files[type.key]}
             onChange={e=>setExtraExpiry({...extraExpiry,[type.customExpiry]:e.target.value})}
           />
         </label>}
@@ -130,11 +141,16 @@ function CreateDocumentGrid({
 
 export default function OutletsWorkspace(){
   const {roles=[]}=useAuth();
+  const [params]=useSearchParams();
+  const linkedOutlet=params.get("outlet");
+  const linkedCategory=params.get("renew");
   const admin=Array.isArray(roles)&&roles.includes("ADMIN");
   const management=Array.isArray(roles)&&roles.some(r=>MGMT.includes(r));
 
   const [rows,setRows]=useState([]);
   const [vendors,setVendors]=useState([]);
+  const [accountManagers,setAccountManagers]=useState([]);
+  const [accountManagersError,setAccountManagersError]=useState("");
   const [selected,setSelected]=useState(null);
   const [inspections,setInspections]=useState([]);
   const [documents,setDocuments]=useState([]);
@@ -143,6 +159,7 @@ export default function OutletsWorkspace(){
   const [createFiles,setCreateFiles]=useState(blankFiles);
   const [createExtraExpiry,setCreateExtraExpiry]=useState(blankExtraExpiry);
   const [createProgress,setCreateProgress]=useState({});
+  const [blueprintExpiry,setBlueprintExpiry]=useState("");
   const [manageType,setManageType]=useState("OUTLET_OTHER");
   const [manageTitle,setManageTitle]=useState("");
   const [manageIssueDate,setManageIssueDate]=useState("");
@@ -169,6 +186,10 @@ export default function OutletsWorkspace(){
     if(!management)return;
     const v=await apiRequest("/operations/vendors").catch(()=>[]);
     setVendors(Array.isArray(v)?v:[]);
+    if(admin){
+      try{setAccountManagers(await apiRequest("/outlet-accounts/managers"));setAccountManagersError("")}
+      catch(err){setAccountManagersError(errorText(err))}
+    }
   }
 
   useEffect(()=>{load();loadOptions()},[]);
@@ -218,43 +239,31 @@ export default function OutletsWorkspace(){
       prepared.upload_url,file,contentType,onProgress
     );
 
-    await apiRequest(`/documents/${prepared.document_id}/complete`,{
+    const completed=await apiRequest(`/documents/${prepared.document_id}/complete`,{
       method:"POST",
       body:{etag:etag?etag.replaceAll('"',""):null}
     });
 
+    if(completed.status==="SUPERSEDED")throw new Error("A newer upload is already current for this outlet.");
     return prepared.document_id;
   }
 
   async function uploadCreateDocuments(outlet){
     const failures=[];
-    let blueprintId=null;
 
     for(const type of DOC_TYPES){
       const file=createFiles[type.key];
       if(!file)continue;
 
       try{
-        const id=await uploadDoc({
+        await uploadDoc({
           outlet,type,file,
           expiryDate:getExpiry(type,form,createExtraExpiry),
           extraData:docMeta(type,form),
           onProgress:value=>setCreateProgress(p=>({...p,[type.key]:value}))
         });
-        if(type.blueprint)blueprintId=id;
       }catch(err){
         failures.push(`${type.label}: ${errorText(err)}`);
-      }
-    }
-
-    if(blueprintId){
-      try{
-        await apiRequest(`/outlets/${outlet.id}`,{
-          method:"PATCH",
-          body:{blueprint_document_id:blueprintId}
-        });
-      }catch(err){
-        failures.push(`Blueprint link: ${errorText(err)}`);
       }
     }
 
@@ -294,7 +303,7 @@ export default function OutletsWorkspace(){
     finally{lock.current=false;setBusy(false)}
   }
 
-  async function open(id,{editing=true}={}){
+  async function open(id,{editing=true,renewCategory=""}={}){
     try{
       const [outlet,history,docs]=await Promise.all([
         apiRequest(`/outlets/${id}`),
@@ -305,7 +314,10 @@ export default function OutletsWorkspace(){
       setSelected(outlet);
       setInspections(Array.isArray(history)?history:[]);
       setDocuments(Array.isArray(docs)?docs:[]);
+      setBlueprintExpiry(currentDocument(docs,"OUTLET_BLUEPRINT")?.expiry_date||"");
+      setShowDocumentManager(false);
       setEdit(editing?{
+        accounts_incharge_employee_id:outlet.accounts_incharge_employee_id||"",
         name:outlet.name||"",outlet_type:outlet.outlet_type||"SHOP",
         cluster_name:outlet.cluster_name||"",address:outlet.address||"",
         latitude:outlet.latitude??"",longitude:outlet.longitude??"",
@@ -333,6 +345,36 @@ export default function OutletsWorkspace(){
       }:null);
       setManageFile(null);setManageProgress(0);setManageTitle("");
       setManageIssueDate("");setManageExpiryDate("");setManageDescription("");
+      if(admin&&RENEWAL_TYPES.some(type=>type.category===renewCategory))showUploadManager(renewCategory);
+    }catch(err){setError(errorText(err))}
+  }
+
+  useEffect(()=>{
+    if(linkedOutlet)open(linkedOutlet,{editing:false,renewCategory:linkedCategory});
+  },[linkedOutlet,linkedCategory,admin]);
+
+  function currentDocument(list,category){
+    return (Array.isArray(list)?list:[]).filter(d=>d.category===category&&["ACTIVE","VERIFIED"].includes(d.status))
+      .sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id))[0];
+  }
+
+  async function saveBlueprintExpiry(e){
+    e.preventDefault();
+    const blueprint=currentDocument(documents,"OUTLET_BLUEPRINT");
+    if(!admin||!blueprint||!blueprintExpiry||lock.current)return;
+    lock.current=true;setBusy(true);setError("");setMessage("");
+    try{
+      await apiRequest(`/documents/${blueprint.id}`,{method:"PATCH",body:{expiry_date:blueprintExpiry}});
+      await open(selected.id,{editing:false});
+      setMessage("Blueprint expiry saved.");
+    }catch(err){setError(errorText(err))}
+    finally{lock.current=false;setBusy(false)}
+  }
+
+  async function downloadOutletDocument(id){
+    try{
+      const result=await apiRequest(`/documents/${id}/download-url`);
+      window.location.assign(result.download_url);
     }catch(err){setError(errorText(err))}
   }
 
@@ -366,21 +408,15 @@ export default function OutletsWorkspace(){
     lock.current=true;setBusy(true);setError("");setMessage("");setManageProgress(0);
 
     try{
-      const id=await uploadDoc({
+      await uploadDoc({
         outlet:selected,type,file:manageFile,
         expiryDate:manageExpiryDate||null,
         issueDate:manageIssueDate||null,
         title:manageTitle||null,
         description:manageDescription||null,
         onProgress:setManageProgress,
-        extraData:docMeta(type,edit||{})
+        extraData:docMeta(type,selected)
       });
-
-      if(type.blueprint){
-        await apiRequest(`/outlets/${selected.id}`,{
-          method:"PATCH",body:{blueprint_document_id:id}
-        });
-      }
 
       setMessage(`${type.label} uploaded successfully. The document list was refreshed.`);
       setManageFile(null);setManageProgress(0);setManageTitle("");
@@ -393,7 +429,10 @@ export default function OutletsWorkspace(){
   }
 
 
-  function showUploadManager(){
+  function showUploadManager(category="OUTLET_OTHER"){
+    setManageType(category);
+    setManageFile(null);setManageProgress(0);setManageTitle("");
+    setManageIssueDate("");setManageExpiryDate("");setManageDescription("");
     setShowDocumentManager(true);
     setError("");
     setMessage("");
@@ -407,6 +446,7 @@ export default function OutletsWorkspace(){
   }
 
   return <div className="page outlets-workspace">
+<DocumentRenewals scope="OUTLET" onSaved={load}/>
     <header className="page-header">
       <div>
         <span className="eyebrow">Assets & operations</span>
@@ -432,6 +472,12 @@ export default function OutletsWorkspace(){
 
       <form className="outlet-form" onSubmit={create}>
         <div className="form-grid">
+          <label>Shop / outlet accounts incharge<select value={form.accounts_incharge_employee_id} disabled={busy||!!accountManagersError}
+              onChange={e=>setForm({...form,accounts_incharge_employee_id:e.target.value})}>
+              <option value="">Not assigned</option>
+              {form.accounts_incharge_employee_id&&!accountManagers.some(p=>p.id===form.accounts_incharge_employee_id)&&<option value={form.accounts_incharge_employee_id}>Current assignment</option>}
+              {accountManagers.map(p=><option key={p.id} value={p.id}>{p.name} ({p.code})</option>)}
+            </select>{accountManagersError&&<small role="alert">{accountManagersError}</small>}</label>
           <label>Outlet code *<input required disabled={busy} value={form.code} onChange={e=>setForm({...form,code:e.target.value.toUpperCase()})}/></label>
           <label>Shop / outlet name *<input required disabled={busy} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
           <label>Outlet type<select disabled={busy} value={form.outlet_type} onChange={e=>setForm({...form,outlet_type:e.target.value})}>
@@ -500,7 +546,7 @@ export default function OutletsWorkspace(){
 
       <div className="outlet-grid">
         {filtered.length===0?<div className="empty-state">No shops / outlets found.</div>:filtered.map(o=>
-          <button type="button" className={`outlet-card ${selected?.id===o.id?"selected":""}`} key={o.id} onClick={()=>open(o.id)}>
+          <button type="button" className={`outlet-card ${selected?.id===o.id?"selected":""}`} key={o.id} disabled={busy} onClick={()=>open(o.id)}>
             <div className="outlet-card-top">
               <span className="outlet-code">{o.code}</span>
               <span className={`outlet-state ${o.is_active?"active":"inactive"}`}>{o.is_active?"ACTIVE":"INACTIVE"}</span>
@@ -508,6 +554,7 @@ export default function OutletsWorkspace(){
             <h3>{o.name}</h3><p>{o.address}</p>
             <dl>
               <div><dt>Cluster</dt><dd>{o.cluster_name||"—"}</dd></div>
+              <div><dt>Accounts incharge</dt><dd>{o.accounts_incharge_name||"Not assigned"}</dd></div>
               <div><dt>Vendor</dt><dd>{o.vendor_name||"—"}</dd></div>
               <div><dt>Assistant</dt><dd>{o.assistant_vendor_name||"—"}</dd></div>
               <div><dt>Parcel</dt><dd>{o.parcel_vendor_name||"—"}</dd></div>
@@ -543,6 +590,12 @@ export default function OutletsWorkspace(){
       {admin&&edit&&<form className="outlet-edit-form" onSubmit={save}>
         <h3>Edit outlet</h3>
         <div className="form-grid">
+          <label>Shop / outlet accounts incharge<select value={edit.accounts_incharge_employee_id} disabled={busy||!!accountManagersError}
+              onChange={e=>setEdit({...edit,accounts_incharge_employee_id:e.target.value})}>
+              <option value="">Not assigned</option>
+              {edit.accounts_incharge_employee_id&&!accountManagers.some(p=>p.id===edit.accounts_incharge_employee_id)&&<option value={edit.accounts_incharge_employee_id}>Current assignment</option>}
+              {accountManagers.map(p=><option key={p.id} value={p.id}>{p.name} ({p.code})</option>)}
+            </select>{accountManagersError&&<small role="alert">{accountManagersError}</small>}</label>
           <label>Name<input disabled={busy} value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})}/></label>
           <label>Type<input disabled={busy} value={edit.outlet_type} onChange={e=>setEdit({...edit,outlet_type:e.target.value.toUpperCase()})}/></label>
           <label>Cluster<input disabled={busy} value={edit.cluster_name} onChange={e=>setEdit({...edit,cluster_name:e.target.value})}/></label>
@@ -612,22 +665,44 @@ export default function OutletsWorkspace(){
               type="button"
               className="primary-button"
               disabled={busy}
-              onClick={showUploadManager}
+              onClick={()=>showUploadManager()}
             >
               + Upload Document
             </button>}
           </div>
 
-          <div className="simple-list">
-            {documents.length===0?<div className="empty-compact">No linked documents yet.</div>:documents.slice(0,20).map(d=>
-              <div className="simple-row" key={d.id}>
-                <div><strong>{d.title}</strong><span>{String(d.category).replaceAll("_"," ")} · {d.expiry_date||"No expiry"}</span></div>
-                <span>{d.status}</span>
-              </div>)}
+          <div className="outlet-related-grid">
+            {RENEWAL_TYPES.map(type=>{
+              const current=currentDocument(documents,type.category);
+              const expiry=type.key==="excise"?selected.excise_expiry_date||current?.expiry_date:current?.expiry_date;
+              return <div className="subpanel" key={type.category}>
+                <h4>{type.label}</h4>
+                <p>{expiry?`Expiry ${formatDisplayDate(expiry)}`:"Expiry date pending"}</p>
+                {current&&<button type="button" className="secondary-button" onClick={()=>downloadOutletDocument(current.id)}>Download current file</button>}
+                {admin&&<button type="button" className="primary-button" disabled={busy} onClick={()=>showUploadManager(type.category)}>
+                  Upload Renewed {type.key==="excise"?"Excise Licence":"Blueprint"}
+                </button>}
+                {admin&&type.key==="blueprint"&&current&&<form onSubmit={saveBlueprintExpiry}>
+                  <label>Blueprint expiry date<DateField required disabled={busy} min={current.issue_date||undefined} value={blueprintExpiry} onChange={e=>setBlueprintExpiry(e.target.value)}/></label>
+                  <button className="secondary-button" disabled={busy||blueprintExpiry===current.expiry_date}>Save expiry date</button>
+                </form>}
+              </div>;
+            })}
           </div>
+          <details>
+            <summary>Outlet document history</summary>
+            <div className="simple-list">
+              {!documents.some(d=>d.status!=="UPLOAD_PENDING")?<div className="empty-compact">No linked documents yet.</div>:documents.filter(d=>d.status!=="UPLOAD_PENDING").map(d=>
+                <div className="simple-row" key={d.id}>
+                  <div><strong>{d.title}</strong><span>{d.expiry_date?formatDisplayDate(d.expiry_date):"Expiry date pending"} · {d.status}</span></div>
+                  <button type="button" className="secondary-button" onClick={()=>downloadOutletDocument(d.id)}>Download</button>
+                </div>)}
+            </div>
+          </details>
         </article>
       </div>
 
+      {selected&&<PendingDocumentUploads ownerType="OUTLET" ownerId={selected.id} onSaved={()=>open(selected.id,{editing:false})} refreshKey={documents.length}/>}
       {admin&&showDocumentManager&&<section
         className="subpanel"
         ref={documentManagerRef}
@@ -635,7 +710,7 @@ export default function OutletsWorkspace(){
         <div className="panel-header">
           <div>
             <span className="eyebrow">Document Manager</span>
-            <h3>Upload / Renew Outlet Document</h3>
+            <h3>{manageType==="OUTLET_EXCISE_LICENSE"?"Upload Renewed Excise Licence":manageType==="OUTLET_BLUEPRINT"?"Upload Renewed Blueprint":"Upload Outlet Document"}</h3>
             <p className="muted">
               The selected outlet is linked automatically. No owner ID or document UUID is required.
             </p>
@@ -653,19 +728,19 @@ export default function OutletsWorkspace(){
 
         <form className="outlet-form" onSubmit={uploadManagedDocument}>
           <div className="form-grid">
-            <label>Document Type *<select required disabled={busy} value={manageType} onChange={e=>setManageType(e.target.value)}>
+            <label>Document Type *<select required disabled={busy} value={manageType} onChange={e=>{setManageType(e.target.value);setManageFile(null);setManageExpiryDate("");setManageProgress(0)}}>
               {DOC_TYPES.map(type=><option key={type.category} value={type.category}>{type.label}</option>)}
             </select></label>
             <label>Custom Title<input disabled={busy} value={manageTitle} onChange={e=>setManageTitle(e.target.value)}/></label>
             <label>Issue Date<DateField type="date" disabled={busy} value={manageIssueDate} onChange={e=>setManageIssueDate(e.target.value)}/></label>
-            <label>Expiry / Renewal Date<DateField type="date" disabled={busy} value={manageExpiryDate} onChange={e=>setManageExpiryDate(e.target.value)}/></label>
+            <label>Expiry / Renewal Date<DateField type="date" required={RENEWAL_TYPES.some(type=>type.category===manageType)} min={manageIssueDate||undefined} disabled={busy} value={manageExpiryDate} onChange={e=>setManageExpiryDate(e.target.value)}/></label>
           </div>
 
           <label>Description<textarea rows="3" disabled={busy} value={manageDescription} onChange={e=>setManageDescription(e.target.value)}/></label>
 
           <label className="file-drop">
             Document File *
-            <input required type="file" accept=".pdf,image/*" disabled={busy}
+            <input key={manageType} required type="file" accept=".pdf,image/*" disabled={busy}
               onChange={e=>{setManageFile(e.target.files?.[0]||null);setManageProgress(0)}}/>
             <span>{manageFile?`${manageFile.name} · ${Math.round(manageFile.size/1024)} KB`:"Choose image or PDF"}</span>
           </label>

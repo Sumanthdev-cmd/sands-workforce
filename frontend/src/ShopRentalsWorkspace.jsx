@@ -1,3 +1,7 @@
+// document-upload-retry-v1
+import PendingDocumentUploads, {RetryDocument,isUploadPending,DocumentReadyActions} from "./DocumentUploadRetry";
+import {useRef as useRentalPreviewRef} from "react";
+import {isNativeWorkday as isRentalPreviewNative} from "./lib/nativeWorkday";
 import DateField from "./DateField";
 import {displayDate as formatDisplayDate,dateOptions} from "./lib/displayDates";
 import {useEffect,useMemo,useState} from "react";
@@ -126,26 +130,42 @@ export default function ShopRentalsWorkspace(){
   const pendingRentalRefunds=useMemo(()=>rentalRefunds.filter(x=>x.status==="PENDING_MD"),[rentalRefunds]);
   const pendingVendorRefunds=useMemo(()=>vendorRefunds.filter(x=>x.status==="PENDING_MD"),[vendorRefunds]);
 
+  // rental-document-preview-v1
+  const [documentState,setDocumentState]=useState(null);
+  const documentDialog=useRentalPreviewRef(null);
+  const documentRequest=useRentalPreviewRef(0);
+  useEffect(()=>()=>{documentRequest.current++;},[]);
+
+  function closeDocument(){
+    documentRequest.current++;
+    setDocumentState(null);
+  }
+
   async function openDoc(id,mode="preview"){
     if(!id)return;
-    const tab=window.open("about:blank","_blank");
-    if(tab)tab.document.write("<p style='font-family:Arial,sans-serif;padding:24px'>Preparing secure document link...</p>");
+    const sequence=++documentRequest.current;
+    setDocumentState({id,mode,loading:true});
+    if(!documentDialog.current.open)documentDialog.current.showModal();
+
+    let timeout;
     try{
-      let data;
-      try{
-        data=await apiRequest(`/documents/${id}/${mode==="download"?"download-url":"preview-url"}`);
-      }catch(err){
-        if(mode!=="preview")throw err;
-        data=await apiRequest(`/documents/${id}/download-url`);
-      }
-      const url=data.preview_url||data.download_url;
-      if(!url)throw new Error("Document link was not returned by the server.");
-      if(tab)tab.location.href=url;
-      else window.open(url,"_blank");
+      const endpoint=mode==="download"?"download-url":"preview-url";
+      const data=await Promise.race([
+        apiRequest(`/documents/${encodeURIComponent(id)}/${endpoint}`),
+        new Promise((_,reject)=>{
+          timeout=setTimeout(()=>reject(new Error("The document link request timed out. Refresh the link to try again.")),15000);
+        }),
+      ]);
+      if(sequence!==documentRequest.current)return;
+      const link=new URL(data.preview_url||data.download_url);
+      if(link.protocol!=="https:")throw new Error("The server did not return a secure document link.");
+      const contentType=link.searchParams.get("response-content-type")||"";
+      const isImage=mode==="preview"&&/^image\/(jpeg|png|webp|gif|bmp|avif)$/i.test(contentType);
+      setDocumentState({id,mode,url:link.href,isImage});
     }catch(err){
-      const text=errorText(err);
-      if(tab)tab.document.body.innerHTML=`<p style="font-family:Arial,sans-serif;padding:24px;color:#b00020">${text}</p>`;
-      setError(text);
+      if(sequence===documentRequest.current)setDocumentState({id,mode,error:errorText(err)});
+    }finally{
+      clearTimeout(timeout);
     }
   }
 
@@ -301,6 +321,31 @@ export default function ShopRentalsWorkspace(){
   if(!canManage)return <div className="page"><div className="empty-state">Shop rental access is restricted to management roles.</div></div>;
 
   return <div className="page">
+    <PendingDocumentUploads categories={["VENDOR_DEPOSIT","VENDOR_DEPOSIT_REFUND","SHOP_RENTAL_AGREEMENT","SHOP_RENTAL_ADVANCE","SHOP_RENTAL_ADVANCE_REFUND"]} onSaved={load}/>
+    <dialog ref={documentDialog} onClose={closeDocument} aria-labelledby="rental-document-title"
+      style={{width:"min(760px, calc(100% - 24px))",maxHeight:"90vh",padding:20,border:"1px solid #dbe3ef",borderRadius:16,boxSizing:"border-box"}}>
+      <div className="panel-header">
+        <h2 id="rental-document-title">{documentState?.mode==="download"?"Download document":"Document preview"}</h2>
+        <button type="button" className="secondary-button" onClick={()=>documentDialog.current.close()}>Close</button>
+      </div>
+      {documentState?.loading&&<p role="status">Preparing secure document link…</p>}
+      {documentState?.error&&<p role="alert" className="error-banner">{documentState.error}</p>}
+      {documentState?.isImage&&documentState.url&&!documentState.imageFailed&&
+        <img src={documentState.url} alt="Uploaded document" referrerPolicy="no-referrer"
+          style={{display:"block",maxWidth:"100%",maxHeight:"65vh",margin:"0 auto 12px",objectFit:"contain"}}
+          onError={()=>setDocumentState(previous=>previous?.url===documentState.url?{...previous,imageFailed:true}:previous)}/>}
+      {documentState?.imageFailed&&<p role="alert">The image could not load here. Open it in your browser or download it.</p>}
+      <div className="action-strip">
+        {documentState?.url&&<a className="primary-button" href={documentState.url}
+          target={isRentalPreviewNative()?"_self":"_blank"} rel="noopener noreferrer">
+          {documentState.mode==="download"?"Download file":"Open in browser"}
+        </a>}
+        {documentState?.mode==="preview"&&!documentState.loading&&
+          <button type="button" className="secondary-button" onClick={()=>openDoc(documentState.id,"download")}>Get download link</button>}
+        {documentState&&!documentState.loading&&
+          <button type="button" className="secondary-button" onClick={()=>openDoc(documentState.id,documentState.mode)}>Refresh link</button>}
+      </div>
+    </dialog>
     <header className="page-header">
       <div>
         <span className="eyebrow">Properties and advances</span>

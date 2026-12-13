@@ -5,7 +5,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {useSearchParams} from "react-router-dom";
 import {useAuth} from "./context/AuthContext";
 import {apiRequest} from "./lib/api";
-import {calculatedCosts,localDate,money,moneyCents,newRequestId,statusLabels} from "./lib/boxLoading";
+import {calculatedCosts,localDate,money,moneyCents,newRequestId,rateMoney,statusLabels} from "./lib/boxLoading";
 import "./box_loading.css";
 
 const API="/box-loading/requests";
@@ -15,8 +15,8 @@ const timeText=value=>value ? new Date(value).toLocaleString("en-GB",dateOptions
 
 function CostBreakdown({row}) {
   return <dl className="box-costs">
-    <div><dt>Loading <small>{row.loading_box_count} boxes × {money(row.loading_rate)}</small></dt><dd>{money(row.loading_cost)}</dd></div>
-    {row.vehicle_type==="RENTED"&&<div><dt>Transport <small>{row.transport_box_count} boxes × {money(row.transport_rate)}</small></dt><dd>{money(row.transport_cost)}</dd></div>}
+    <div><dt>Loading <small>{row.loading_box_count} boxes × {rateMoney(row.loading_rate)}</small></dt><dd>{money(row.loading_cost)}</dd></div>
+    {row.vehicle_type==="RENTED"&&<div><dt>Transport <small>{row.transport_box_count} boxes × {rateMoney(row.transport_rate)}</small></dt><dd>{money(row.transport_cost)}</dd></div>}
     <div className="box-grand-total"><dt>Total amount</dt><dd>{money(row.total_amount)}</dd></div>
   </dl>;
 }
@@ -29,7 +29,7 @@ function LoadingForm({record,onSave,busy,onCancel}) {
   const set=(key,value)=>setForm(previous=>({...previous,[key]:value}));
   async function save(event) {
     event.preventDefault();setError("");
-    if(costs.total===null){setError("Enter whole box counts and rates with no more than two decimal places.");return;}
+    if(costs.total===null){setError("Enter whole box counts and rates with no more than four decimal places.");return;}
     const payload={...form,vehicle_number:form.vehicle_number.trim().toUpperCase(),
       loading_box_count:Number(form.loading_box_count),
       transport_rate:form.vehicle_type==="RENTED"?String(form.transport_rate):"0.00",
@@ -44,10 +44,10 @@ function LoadingForm({record,onSave,busy,onCancel}) {
         <label>Loading date<DateField type="date" required value={form.loading_date} onChange={e=>set("loading_date",e.target.value)}/></label>
         <label>Vehicle type<select value={form.vehicle_type} onChange={e=>setForm(previous=>({...previous,vehicle_type:e.target.value,transport_rate:"",transport_box_count:""}))}><option value="OWN">Own vehicle</option><option value="RENTED">Rented vehicle</option></select></label>
         <label className="box-wide">Vehicle number<input required minLength={2} maxLength={32} autoCapitalize="characters" placeholder="e.g. KA 01 AB 1234" value={form.vehicle_number} onChange={e=>set("vehicle_number",e.target.value.toUpperCase())}/></label>
-        <label>Loading cost per box (₹)<input required type="number" inputMode="decimal" min="0" max="1000000" step="0.01" value={form.loading_rate} onChange={e=>set("loading_rate",e.target.value)}/></label>
+        <label>Loading cost per box (₹)<input required type="number" inputMode="decimal" min="0" max="1000000" step="0.0001" value={form.loading_rate} onChange={e=>set("loading_rate",e.target.value)}/></label>
         <label>Total boxes loaded<input required type="number" inputMode="numeric" min="1" max="1000000" step="1" value={form.loading_box_count} onChange={e=>set("loading_box_count",e.target.value)}/></label>
         {form.vehicle_type==="RENTED"&&<>
-          <label>Transport cost per box (₹)<input required type="number" inputMode="decimal" min="0" max="1000000" step="0.01" value={form.transport_rate} onChange={e=>set("transport_rate",e.target.value)}/></label>
+          <label>Transport cost per box (₹)<input required type="number" inputMode="decimal" min="0" max="1000000" step="0.0001" value={form.transport_rate} onChange={e=>set("transport_rate",e.target.value)}/></label>
           <label>Total boxes transported<input required type="number" inputMode="numeric" min="1" max="1000000" step="1" value={form.transport_box_count} onChange={e=>set("transport_box_count",e.target.value)}/></label>
         </>}
         <label className="box-wide">Notes (optional)<textarea rows={3} maxLength={2000} value={form.notes} onChange={e=>set("notes",e.target.value)}/></label>
@@ -88,6 +88,8 @@ export default function BoxLoadingWorkspace(){
   const admin=roles.includes("ADMIN"), md=roles.includes("MD"), allowed=admin||md;
   const [params,setParams]=useSearchParams();
   const selectedId=params.get("request");
+  // dashboard-live-counts-v1
+  const queueStatus=params.has("queue")?(admin&&!md?"APPROVED":md&&!admin?"PENDING_MD":""):"";
   const [items,setItems]=useState([]), [total,setTotal]=useState(0);
   const [filters,setFilters]=useState({from_date:"",to_date:"",status:"",search:""});
   const [applied,setApplied]=useState(filters), [offset,setOffset]=useState(0);
@@ -113,6 +115,11 @@ export default function BoxLoadingWorkspace(){
     catch(err){if(sequence===detailSequence.current)setDetailError(err.message);}
     finally{if(sequence===detailSequence.current)setDetailLoading(false);}
   },[selectedId,allowed]);
+  useEffect(()=>{
+    if(!queueStatus)return;
+    const next={from_date:"",to_date:"",status:queueStatus,search:""};
+    setFilters(next);setApplied(next);setOffset(0);
+  },[queueStatus]);
   useEffect(()=>{load();return()=>{requestSequence.current++;};},[load]);
   useEffect(()=>{loadDetail();return()=>{detailSequence.current++;};},[loadDetail]);
   useEffect(()=>{if(creating||editing)formRef.current?.scrollIntoView({behavior:"smooth",block:"start"});},[creating,editing]);

@@ -1,3 +1,4 @@
+# outlet-accounts-v1
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from app.models import (
     user_roles,
 )
 from app.schemas.outlets import OutletCreateRequest, OutletUpdateRequest
+from app.services import outlet_accounts
 
 
 READ_ROLES = {"ADMIN", "MD", "GM", "MANAGER", "FIELD_VISITOR"}
@@ -188,6 +190,7 @@ def _inspection_counts(database: Session, outlet: Outlet):
 def serialize_outlet(database: Session, outlet: Outlet) -> dict:
     inspection_count, pending = _inspection_counts(database, outlet)
     return {
+        **outlet_accounts.current_assignment(database, outlet),
         "id": outlet.id,
         "code": outlet.code,
         "name": outlet.name,
@@ -278,6 +281,8 @@ def create_outlet(database: Session, *, user: User, payload: OutletCreateRequest
     database.add(outlet)
 
     try:
+        database.flush()
+        outlet_accounts.assign(database, user, outlet, payload.accounts_incharge_employee_id)
         database.commit()
     except IntegrityError as error:
         database.rollback()
@@ -346,6 +351,8 @@ def update_outlet(database: Session, *, user: User, outlet_id: UUID, payload: Ou
     _require(database, user, WRITE_ROLES, "Only Admin can edit shops / outlets.")
     outlet = _get_outlet(database, user, outlet_id)
     values = payload.model_dump(exclude_unset=True)
+    assignment_changed = "accounts_incharge_employee_id" in values
+    incharge = values.pop("accounts_incharge_employee_id", None)
 
     if "vendor_id" in values:
         vendor_id = values.pop("vendor_id")
@@ -371,6 +378,10 @@ def update_outlet(database: Session, *, user: User, outlet_id: UUID, payload: Ou
     if outlet.status == "INACTIVE":
         outlet.is_active = False
 
+    if not outlet.is_active:
+        outlet_accounts.assign(database, user, outlet, None)
+    elif assignment_changed:
+        outlet_accounts.assign(database, user, outlet, incharge)
     database.commit()
     database.refresh(outlet)
     return serialize_outlet(database, outlet)

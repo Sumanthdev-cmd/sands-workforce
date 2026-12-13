@@ -26,3 +26,16 @@ Do not run setup commands against a live database merely to browse this project.
 After mobile setup, apply SQL files in update_schemas/ in numeric order to a
 development database. These preserve installer schema additions outside Alembic.
 See [update notes](../../docs/UPDATES_2026_10_24.md).
+
+The December 8 scripts include the legal register, document renewal history,
+outlet fines and notices, legal due dates, and four-decimal Box Loading rates.
+Apply the matching scripts before running the updated backend. The
+[Lightsail systemd units](../../updates/2026-12-08/systemd) run the hearing,
+fine/notice, and outlet document reminder jobs every five minutes on the
+existing SandS Lightsail layout.
+
+The December 11 outlet accounts update adds assignment history, daily POS and
+parcel sales, secretary confirmation, and audited correction requests. Apply
+`13_outlet_accounts_daily_sales.sql` before starting the updated backend.
+Install the matching `sands-outlet-accounts.service` and timer from the systemd
+directory for overdue submission and verification alerts on the Lightsail host.

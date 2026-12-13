@@ -1,3 +1,4 @@
+import DocumentRenewals from "./DocumentRenewals";
 import {displayDate as formatDisplayDate,dateOptions} from "./lib/displayDates";
 import {useEffect,useState} from "react";
 import {useNavigate} from "react-router-dom";
@@ -27,6 +28,7 @@ export default function NotificationInbox(){
   }
   const readCount=items.filter(n=>n.read_at).length;
   return <div className="page">
+<DocumentRenewals/>
     <header className="page-header" style={{flexWrap:"wrap",gap:12}}>
       <div><span className="eyebrow">Updates</span><h1>Notifications</h1><p>Approvals, renewals, assignments and workflow updates.</p></div>
       <div className="header-actions" style={{display:"flex",flexWrap:"wrap",gap:8}}>

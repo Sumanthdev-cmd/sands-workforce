@@ -1,3 +1,6 @@
+// document-upload-retry-v1
+import PendingDocumentUploads, {RetryDocument,isUploadPending,DocumentReadyActions} from "./DocumentUploadRetry";
+import DocumentRenewals from "./DocumentRenewals";
 import DateField from "./DateField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest, uploadWithProgress } from "./lib/api";
@@ -918,6 +921,7 @@ export default function AssetWorkspace() {
 
   return (
     <div className="page">
+<DocumentRenewals scope="ASSETS" onSaved={load}/>
       <header className="page-header">
         <div>
           <span className="eyebrow">
@@ -1777,6 +1781,8 @@ export default function AssetWorkspace() {
                           <td>
                             {document.status ||
                               "—"}
+                            {isUploadPending(document)?<RetryDocument document={document} onSaved={load}/>:["ACTIVE","VERIFIED"].includes(document.status)&&<DocumentReadyActions document={document}/>}
+
                           </td>
                         </tr>
                       )

@@ -62,7 +62,17 @@ image.setContentDescription("Office and field teams connected through workforce 
         scroll.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
         setContentView(scroll);
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brand=text("S  SandS Workforce",20,BLUE);brand.setTypeface(null,Typeface.BOLD);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        ImageView brandIcon = new ImageView(this);
+        brandIcon.setImageResource(R.drawable.ic_workforce);
+        brandIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        brandIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(28), dp(28));
+        iconParams.setMarginEnd(dp(8));
+        header.addView(brandIcon, iconParams);
+
+        TextView brand = text("SandS Workforce", 20, BLUE);
+        brand.setTypeface(null, Typeface.BOLD);
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         if(renderedLoggedIn){settingsButton=actionButton("Settings",this::showWorkdaySettings,false);header.addView(settingsButton,new LinearLayout.LayoutParams(-2,-2));}
         column.addView(header);heroArtwork(!renderedLoggedIn);
         column.addView(text(renderedLoggedIn?"YOUR WORKDAY":"WELCOME BACK",11,MUTED));

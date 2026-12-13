@@ -1,3 +1,4 @@
+# outlet-accounts-v1
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -6,6 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class OutletCreateRequest(BaseModel):
+    accounts_incharge_employee_id: UUID | None = None
     code: str = Field(min_length=2, max_length=40)
     name: str = Field(min_length=2, max_length=180)
     outlet_type: str = Field(default="SHOP", min_length=2, max_length=50)
@@ -47,6 +49,7 @@ class OutletCreateRequest(BaseModel):
 
 
 class OutletUpdateRequest(BaseModel):
+    accounts_incharge_employee_id: UUID | None = None
     name: str | None = Field(default=None, max_length=180)
     outlet_type: str | None = Field(default=None, max_length=50)
     cluster_name: str | None = Field(default=None, max_length=180)
@@ -107,6 +110,8 @@ class OutletFieldVisitorAssignmentResponse(BaseModel):
 
 
 class OutletResponse(BaseModel):
+    accounts_incharge_employee_id: UUID | None = None
+    accounts_incharge_name: str | None = None
     id: UUID
     code: str
     name: str

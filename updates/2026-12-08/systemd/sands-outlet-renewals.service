@@ -1,0 +1,11 @@
+[Unit]
+Description=SandS outlet document renewal reminders
+After=network-online.target docker.service sands-backend.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/sands-workforce/backend
+ExecStart=/home/ubuntu/sands-workforce/backend/.venv/bin/python -m app.services.outlet_document_renewals
+TimeoutStartSec=120

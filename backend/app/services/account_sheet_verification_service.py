@@ -1,3 +1,4 @@
+# outlet-accounts-v1
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -34,12 +35,14 @@ ACCOUNTS_MANAGER_ROLE = "ACCOUNTS_MANAGER"
 ACCOUNTS_SECRETARY_ROLE = "ACCOUNTS_SECRETARY"
 ADMIN_ROLE = "ADMIN"
 MD_ROLE = "MD"
+GM_ROLE = "GM"
 
 VIEW_ROLES = {
     ACCOUNTS_MANAGER_ROLE,
     ACCOUNTS_SECRETARY_ROLE,
     ADMIN_ROLE,
     MD_ROLE,
+    GM_ROLE,
 }
 
 ALLOWED_EVIDENCE_CONTENT_TYPES = {
@@ -133,6 +136,7 @@ def item_payload(
         "accounts_manager_employee_code": manager_code,
         "accounts_manager_name": manager_name,
         "sheet_name": item.sheet_name,
+        "outlet_id": item.outlet_id,
         "sheet_generated_on": item.sheet_generated_on,
         "has_discrepancy": item.has_discrepancy,
         "discrepancy_reason": item.discrepancy_reason,
@@ -226,7 +230,7 @@ def _ensure_report_access(
     report: AccountSheetVerification,
     roles: set[str],
 ) -> None:
-    if roles.intersection({ACCOUNTS_SECRETARY_ROLE, ADMIN_ROLE, MD_ROLE}):
+    if roles.intersection({ACCOUNTS_SECRETARY_ROLE, ADMIN_ROLE, MD_ROLE, GM_ROLE}):
         return
     employee = get_employee_for_user(database, user)
     if report.accounts_manager_employee_id != employee.id:
@@ -280,7 +284,7 @@ def list_reports(database: Session, *, user: User) -> list[dict]:
         .limit(250)
     )
 
-    if not roles.intersection({ACCOUNTS_SECRETARY_ROLE, ADMIN_ROLE, MD_ROLE}):
+    if not roles.intersection({ACCOUNTS_SECRETARY_ROLE, ADMIN_ROLE, MD_ROLE, GM_ROLE}):
         employee = get_employee_for_user(database, user)
         statement = statement.where(
             AccountSheetVerification.accounts_manager_employee_id == employee.id
@@ -412,6 +416,12 @@ def create_report(
                 ),
             )
 
+    from app.services.outlet_accounts import validate_sheet
+    for item in sorted(payload.items, key=lambda item: str(item.outlet_id or "")):
+        validate_sheet(database, user, item)
+    if len({(item.sheet_name.casefold(), item.sheet_generated_on) for item in payload.items}) != len(payload.items):
+        raise HTTPException(422, "The same outlet or sheet cannot be entered twice for the same date.")
+
     document_ids = [
         item.discrepancy_document_id
         for item in payload.items
@@ -452,6 +462,7 @@ def create_report(
                 organization_id=user.organization_id,
                 verification_id=report.id,
                 sheet_name=submitted_item.sheet_name,
+                outlet_id=submitted_item.outlet_id,
                 sheet_generated_on=submitted_item.sheet_generated_on,
                 has_discrepancy=submitted_item.has_discrepancy,
                 discrepancy_reason=submitted_item.discrepancy_reason,
@@ -583,6 +594,8 @@ def list_open_issues(database: Session, *, user: User) -> list[dict]:
             (AccountSheetVerificationItem.issue_status == "OPEN")
             & (AccountSheetVerificationItem.admin_escalated_at.is_not(None))
         )
+    if GM_ROLE in roles:
+        conditions.append(AccountSheetVerificationItem.issue_status == "OPEN")
     if MD_ROLE in roles:
         conditions.append(
             (AccountSheetVerificationItem.issue_status == "OPEN")

@@ -1,0 +1,11 @@
+[Unit]
+Description=SandS daily outlet sales deadline reminders
+After=network-online.target docker.service sands-backend.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/sands-workforce/backend
+ExecStart=/home/ubuntu/sands-workforce/backend/.venv/bin/python -m app.services.outlet_accounts
+TimeoutStartSec=120

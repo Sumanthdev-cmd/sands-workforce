@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -42,11 +43,12 @@ def scalar_count(database: Session, query: str, user: User) -> int:
     )
 
 
-def management_overview(database: Session, *, user: User) -> dict:
+def management_overview(database: Session, *, user: User, include_presence: bool = True) -> dict:
+    today = datetime.now(ZoneInfo(user.organization.timezone or "Asia/Kolkata")).date()
     result = {
         "organization_id": str(user.organization_id),
         "generated_for_user_id": str(user.id),
-        "date": date.today().isoformat(),
+        "date": today.isoformat(),
     }
 
     from app.services.dashboard_employee_counts import employee_counts
@@ -66,18 +68,24 @@ def management_overview(database: Session, *, user: User) -> dict:
                     "SELECT COUNT(*) FROM attendance_records "
                     "WHERE organization_id = :org AND attendance_date = :today"
                 ),
-                {"org": user.organization_id, "today": date.today()},
+                {"org": user.organization_id, "today": today},
             )
             or 0
         )
     else:
         result["attendance_today"] = None
 
+    # dashboard-live-counts-v1
+    if include_presence:
+        from app.services.attendance_grid import grid
+        roster = grid(database, user, today, today)
+        result["present_today"] = sum(row["cells"][0]["mark"] == "P" for row in roster["rows"])
+
     return result
 
 
 def management_alerts(database: Session, *, user: User) -> dict:
-    overview = management_overview(database, user=user)
+    overview = management_overview(database, user=user, include_presence=False)
     alerts = []
 
     alert_map = {

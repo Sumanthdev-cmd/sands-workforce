@@ -1,3 +1,6 @@
+// document-upload-retry-v1
+import PendingDocumentUploads, {RetryDocument,isUploadPending,DocumentReadyActions} from "./DocumentUploadRetry";
+// maintenance-manual-vendor-v1
 import DateField from "./DateField";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
@@ -47,7 +50,6 @@ function newForm() {
     property_id: "",
     company_asset_id: "",
 
-    vendor_id: "",
     vendor_name: "",
 
     invoice_number: "",
@@ -117,12 +119,6 @@ function displayCode(value) {
 function optionLabel(row, type) {
   if (!row) return "Unknown";
 
-  if (type === "vendor") {
-    return row.name
-      ? `${row.code ? `${row.code} · ` : ""}${row.name}`
-      : row.code || row.id;
-  }
-
   if (type === "vehicle") {
     return (
       row.registration_number ||
@@ -155,7 +151,6 @@ export default function MaintenanceBillsWorkspace() {
   const [bills, setBills] = useState([]);
   const [mdPending, setMdPending] = useState([]);
 
-  const [vendors, setVendors] = useState([]);
   const [outlets, setOutlets] = useState([]);
   const [vehicles, setVehicles] = useState([]);
   const [properties, setProperties] = useState([]);
@@ -213,7 +208,6 @@ export default function MaintenanceBillsWorkspace() {
     if (!isAdmin) return;
 
     const results = await Promise.allSettled([
-      apiRequest("/operations/vendors"),
       apiRequest("/outlets"),
       apiRequest("/assets/vehicles"),
       apiRequest("/assets/properties"),
@@ -226,11 +220,10 @@ export default function MaintenanceBillsWorkspace() {
         ? results[index].value
         : [];
 
-    setVendors(value(0));
-    setOutlets(value(1));
-    setVehicles(value(2));
-    setProperties(value(3));
-    setCompanyAssets(value(4));
+    setOutlets(value(0));
+    setVehicles(value(1));
+    setProperties(value(2));
+    setCompanyAssets(value(3));
   }
 
 
@@ -460,7 +453,7 @@ export default function MaintenanceBillsWorkspace() {
 
     if (!form.vendor_name.trim()) {
       setError(
-        "Please enter or select the vendor."
+        "Please enter the service provider name."
       );
       return;
     }
@@ -514,9 +507,6 @@ export default function MaintenanceBillsWorkspace() {
 
             company_asset_id:
               form.company_asset_id || null,
-
-            vendor_id:
-              form.vendor_id || null,
 
             vendor_name:
               form.vendor_name.trim(),
@@ -853,6 +843,7 @@ export default function MaintenanceBillsWorkspace() {
           </p>
         </div>
       </header>
+      <PendingDocumentUploads category="MAINTENANCE_BILL" onSaved={loadBills}/>
 
 
       {success && (
@@ -1014,51 +1005,9 @@ export default function MaintenanceBillsWorkspace() {
               )}
 
 
-              <label>
-                Existing Vendor
-
-                <select
-                  disabled={busy}
-                  value={form.vendor_id}
-                  onChange={(e) => {
-                    const id =
-                      e.target.value;
-
-                    const vendor =
-                      vendors.find(
-                        (v) => v.id === id
-                      );
-
-                    setForm({
-                      ...form,
-                      vendor_id: id,
-                      vendor_name:
-                        vendor?.name ||
-                        form.vendor_name,
-                    });
-                  }}
-                >
-                  <option value="">
-                    Other / Manual Vendor
-                  </option>
-
-                  {vendors.map((vendor) => (
-                    <option
-                      key={vendor.id}
-                      value={vendor.id}
-                    >
-                      {optionLabel(
-                        vendor,
-                        "vendor"
-                      )}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
 
               <label>
-                Vendor Name *
+                Vendor / Service Provider Name *
 
                 <input
                   required
