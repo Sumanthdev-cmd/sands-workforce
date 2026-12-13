@@ -37,6 +37,7 @@ import SecurityWorkspace from "./SecurityWorkspace";
 import OvertimeWorkspace from "./OvertimeWorkspace";
 import MdDailyOverview from "./MdDailyOverview";
 import ShopRentalsWorkspace from "./ShopRentalsWorkspace";
+import GuidelinesWorkspace, {GUIDELINE_ROLES} from "./GuidelinesWorkspace";
 
 import VendorPortal from "./VendorPortal";
 import VendorAccountsWorkspace from "./VendorAccountsWorkspace";
@@ -61,6 +62,7 @@ const modules = [
   ["security", "Security Approvals", "🔐", ["ADMIN", "MD"]],
   ["md-overview", "MD Daily Overview", "🧭", ["MD"]],
   ["maintenance-bills", "Maintenance & Bills", "🧾", ["ADMIN", "MD"]],
+  ["guidelines", "Guidelines", "📘", GUIDELINE_ROLES],
   ["documents", "Documents", "📄", MGMT],
   ["assets", "Properties & Vehicles", "🏢", MGMT],
   ["shop-rentals", "Rentals/Deposits", "🏬", MGMT],
@@ -76,7 +78,7 @@ const modules = [
 ];
 const canSee = (roles, allowed = []) =>
   !roles.length || roles.some((r) => allowed.includes(r));
-const visibleModules=(roles)=>modules.filter(([, , ,allowed])=>canSee(roles,allowed)).sort(compareModules);
+const visibleModules=(roles)=>modules.filter(([id, , ,allowed])=>id==="guidelines" ? roles.some(role=>allowed.includes(role)) : canSee(roles,allowed)).sort(compareModules);
 
 const ActionAlertsContext=createContext({counts:{},refresh:()=>{}});
 const useActionAlerts=()=>useContext(ActionAlertsContext);
@@ -2076,7 +2078,7 @@ function Documents(){const [form,setForm]=useState({owner_type:"GENERAL",owner_i
 function Notifications(){return <NotificationInbox/>}
 function Profile(){const {user,roles}=useAuth();const [form,setForm]=useState({current_password:"",new_password:""});const [msg,setMsg]=useState("");const [error,setError]=useState("");async function submit(e){e.preventDefault();setMsg("");setError("");try{await apiRequest("/auth/change-password",{method:"POST",body:form});setMsg("Password changed successfully.");setForm({current_password:"",new_password:""})}catch(err){setError(err.message)}}return <div className="page"><header className="page-header"><div><span className="eyebrow">Account</span><h1>My profile</h1><p>Account information and password security.</p></div></header><div className="two-column"><section className="panel"><h2>Account</h2><pre className="profile-data">{JSON.stringify({...user,roles},null,2)}</pre></section><section className="panel"><h2>Change password</h2><form className="schema-form" onSubmit={submit}>{error&&<div className="error-banner">{error}</div>}{msg&&<div className="success-banner">{msg}</div>}<label>Current password<input type="password" required value={form.current_password} onChange={(e)=>setForm({...form,current_password:e.target.value})}/></label><label>New password<input type="password" required minLength="8" value={form.new_password} onChange={(e)=>setForm({...form,new_password:e.target.value})}/></label><button className="primary-button">Change password</button></form></section></div></div>}
 
-function Module(){const {moduleId}=useParams();if(moduleId==="legal-cases")return <LegalCasesWorkspace/>;if(moduleId==="financial-records")return <FinancialRecordsWorkspace/>;if(moduleId==="cashbook")return <CashbookWorkspace/>;if(moduleId==="box-loading")return <BoxLoadingWorkspace/>;if(moduleId==="shop-rentals")return <ShopRentalsWorkspace/>;if(moduleId==="security")return <SecurityWorkspace/>;if(moduleId==="overtime")return <OvertimeWorkspace/>;if(moduleId==="md-overview")return <MdDailyOverview/>;if(moduleId==="sheet-verification")return <AccountsSheetWorkspace/>;if(moduleId==="vendor-access")return <VendorAccountsWorkspace/>; if(moduleId==="appointments")return <AppointmentWorkspace/>; if(moduleId==="assets")return <AssetWorkspace/>; if(moduleId==="payroll") return <PayrollWorkspace/>; if(moduleId==="expenses") return <ExpensesWorkspace/>; if(moduleId==="fuel")return <FuelWorkspace/>; if(moduleId === "maintenance-bills")
+function Module(){const {moduleId}=useParams();if(moduleId==="guidelines")return <GuidelinesWorkspace/>;if(moduleId==="legal-cases")return <LegalCasesWorkspace/>;if(moduleId==="financial-records")return <FinancialRecordsWorkspace/>;if(moduleId==="cashbook")return <CashbookWorkspace/>;if(moduleId==="box-loading")return <BoxLoadingWorkspace/>;if(moduleId==="shop-rentals")return <ShopRentalsWorkspace/>;if(moduleId==="security")return <SecurityWorkspace/>;if(moduleId==="overtime")return <OvertimeWorkspace/>;if(moduleId==="md-overview")return <MdDailyOverview/>;if(moduleId==="sheet-verification")return <AccountsSheetWorkspace/>;if(moduleId==="vendor-access")return <VendorAccountsWorkspace/>; if(moduleId==="appointments")return <AppointmentWorkspace/>; if(moduleId==="assets")return <AssetWorkspace/>; if(moduleId==="payroll") return <PayrollWorkspace/>; if(moduleId==="expenses") return <ExpensesWorkspace/>; if(moduleId==="fuel")return <FuelWorkspace/>; if(moduleId === "maintenance-bills")
   return <MaintenanceBillsWorkspace />; if(moduleId==="approvals")return <ApprovalWorkspace/>; if(moduleId==="employees")return <EmployeeWorkspace/>;if(moduleId==="attendance")return <AttendanceWorkspace/>;if(moduleId==="tasks")return <TasksWorkspace/>;;if(moduleId==="inspections")return <InspectionWorkspace/>;if(moduleId==="leave")return <Leave/>;if(moduleId==="expenses")return <Expenses/>;if(moduleId==="documents")return <Documents/>;if(moduleId==="notifications")return <Notifications/>;if(moduleId==="outlets")return <OutletsWorkspace/>;const cfg=generic[moduleId];return cfg?<ActionPage {...cfg}/>:<div className="page"><div className="empty-state">Module configuration not found.</div></div>}
 
 export default function App(){return <Routes><Route path="/vendor-login" element={<VendorPortal/>}/><Route path="/vendor" element={<VendorPortal/>}/><Route path="/login" element={<Login/>}/><Route path="/vendor-inspection/:token" element={<VendorInspectionReview/>}/><Route element={<Protected/>}><Route element={<Shell/>}><Route index element={<Navigate to="/dashboard" replace/>}/><Route path="/dashboard" element={<Dashboard/>}/><Route path="/profile" element={<Profile/>}/><Route path="/module/:moduleId" element={<Module/>}/></Route></Route><Route path="*" element={<Navigate to="/dashboard" replace/>}/></Routes>}

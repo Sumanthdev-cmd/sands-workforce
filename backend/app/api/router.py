@@ -26,6 +26,7 @@ from app.api.routes.documents import router as documents_router
 from app.api.routes.employees import router as employees_router
 from app.api.routes.expenses import router as expenses_router
 from app.api.routes.geofences import router as geofences_router
+from app.api.routes.guidelines import router as guidelines_router
 from app.api.routes.health import router as health_router
 from app.api.routes.leave import router as leave_router
 from app.api.routes.locations import router as locations_router
@@ -58,6 +59,7 @@ api_router.include_router(salary_advances_router)
 api_router.include_router(expenses_router)
 api_router.include_router(account_sheet_verifications_router)
 api_router.include_router(documents_router)
+api_router.include_router(guidelines_router)
 api_router.include_router(assets_router)
 api_router.include_router(background_router)
 api_router.include_router(appointments_router)
